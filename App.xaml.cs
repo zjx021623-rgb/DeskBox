@@ -15,7 +15,7 @@ public partial class App : System.Windows.Application
 {
     private const string StartupRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "DeskBox";
-    private const string AppVersion = "v0.9.2-beta.2";
+    private const string AppVersion = "v0.9.2-beta.3";
     private const int HotkeyId = 0x4442; // 'DB'
     private const uint MOD_ALT = 0x0001;
     private const uint VK_SPACE = 0x20;
@@ -76,6 +76,7 @@ public partial class App : System.Windows.Application
         CreateTrayIcon();
         CreateBoxWindows();
         RegisterGlobalHotkey();
+        SyncStartupPathIfEnabled();
 
         if (!_config.HasCompletedOnboarding)
         {
@@ -191,7 +192,14 @@ public partial class App : System.Windows.Application
 
         foreach (var cat in _config.Categories)
         {
-            var win = new BoxWindow(cat, _organizer, _boxWindows, () => _config.LockLayout, SaveConfig, OpenSettingsWindow);
+            var win = new BoxWindow(
+                cat,
+                _organizer,
+                _boxWindows,
+                () => _config.LockLayout,
+                SaveConfig,
+                OpenSettingsWindow,
+                () => (_config.BoxBackgroundColor, _config.BoxOpacity));
             _boxWindows.Add(win);
             if (_config.BoxesVisible)
                 win.Show();
@@ -254,6 +262,13 @@ public partial class App : System.Windows.Application
                     _config.AutoWatch = !_config.AutoWatch;
                     SaveConfig();
                     _organizer.StartWatching();
+                    if (!_config.AutoWatch && _organizer.CountOrganizedItems() > 0)
+                    {
+                        _trayIcon?.ShowBalloonTip(
+                            3000,
+                            "已暂停自动整理",
+                            "如需把已收纳文件全部放回桌面，可点击托盘「停用整理并还原桌面...」。");
+                    }
                 }
             },
             new()
@@ -303,8 +318,18 @@ public partial class App : System.Windows.Application
             },
             new()
             {
+                Text = "停用整理并还原桌面...",
+                OnClick = HandleRestoreAllToDesktop
+            },
+            new()
+            {
                 Text = DesktopIconService.AreSystemIconsHidden() ? "恢复桌面系统图标" : "隐藏桌面系统图标",
                 OnClick = HandleToggleSystemIcons
+            },
+            new()
+            {
+                Text = "刷新图标缓存",
+                OnClick = HandleRefreshAllIcons
             },
             TrayMenuItem.Separator(),
             new()
@@ -321,11 +346,6 @@ public partial class App : System.Windows.Application
             {
                 Text = "打开整理根目录",
                 OnClick = () => OpenPathSafe(_config.RootFolder, createDir: true)
-            },
-            new()
-            {
-                Text = "编辑分类规则 (config.json)",
-                OnClick = () => OpenPathSafe(_configService.ConfigPath, createDir: false)
             },
             new()
             {
@@ -363,7 +383,9 @@ public partial class App : System.Windows.Application
             IsStartupEnabled(),
             ApplySettingsAndReload,
             () => OpenPathSafe(_config.RootFolder, createDir: true),
-            () => OpenPathSafe(_configService.ConfigPath, createDir: false));
+            () => OpenPathSafe(_configService.ConfigPath, createDir: false),
+            HandleRestoreAllToDesktop,
+            HandleRefreshAllIcons);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
@@ -448,6 +470,8 @@ public partial class App : System.Windows.Application
         _config.AutoWatch = payload.AutoWatch;
         _config.MoveFolders = payload.MoveFolders;
         _config.LockLayout = payload.LockLayout;
+        _config.BoxBackgroundColor = payload.BoxBackgroundColor;
+        _config.BoxOpacity = payload.BoxOpacity;
         _config.IgnoredNames = new List<string>(payload.IgnoredNames);
 
         var existingById = _config.Categories.ToDictionary(c => c.Id, StringComparer.Ordinal);
@@ -460,6 +484,8 @@ public partial class App : System.Windows.Application
                 // Preserve layout, SortMode, FolderName, IsFallback, IsFolderCategory
                 existing.Name = edit.Name;
                 existing.AccentColor = edit.AccentColor;
+                existing.BackgroundColor = edit.BackgroundColor;
+                existing.BackgroundOpacity = edit.BackgroundOpacity;
                 existing.Extensions = new List<string>(edit.Extensions);
                 existing.Keywords = new List<string>(edit.Keywords);
                 updatedCategories.Add(existing);
@@ -477,6 +503,8 @@ public partial class App : System.Windows.Application
                     Name = edit.Name,
                     FolderName = folderName,
                     AccentColor = edit.AccentColor,
+                    BackgroundColor = edit.BackgroundColor,
+                    BackgroundOpacity = edit.BackgroundOpacity,
                     Extensions = new List<string>(edit.Extensions),
                     Keywords = new List<string>(edit.Keywords)
                 };
@@ -490,7 +518,93 @@ public partial class App : System.Windows.Application
         SetStartupEnabled(payload.StartupEnabled);
         SaveConfig();
         ReloadConfiguration();
+
+        if (payload.OrganizeAfterSave)
+            OrganizeAndNotify();
+
         LogService.Info("Settings saved and configuration reloaded.");
+    }
+
+    private void HandleRefreshAllIcons()
+    {
+        IconHelper.ClearCache();
+        foreach (var win in _boxWindows)
+            win.RefreshItems();
+        DesktopIconService.RefreshDesktopShell();
+        _trayIcon?.ShowBalloonTip(2000, "DeskBox", "已刷新收纳框与桌面图标缓存。");
+    }
+
+    private void HandleRestoreAllToDesktop()
+    {
+        int itemCount = _organizer.CountOrganizedItems();
+        var dialog = new RestoreConfirmDialog(
+            itemCount,
+            DesktopIconService.AreSystemIconsHidden(),
+            IsStartupEnabled());
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        // Stop watching BEFORE moving files back to desktop to prevent re-organizing!
+        _config.AutoWatch = false;
+        SaveConfig();
+        _organizer.StopWatching();
+
+        int restored = _organizer.RestoreAllToDesktop(out int skippedCount);
+
+        if (dialog.RestoreSystemIcons)
+            DesktopIconService.SetSystemIconsHidden(false);
+
+        if (dialog.DisableStartup)
+            SetStartupEnabled(false);
+
+        SetBoxesVisibility(false);
+
+        string summary = skippedCount > 0
+            ? $"已将 {restored} 个文件还原至桌面，另有 {skippedCount} 个文件因正在被占用而跳过。"
+            : $"已停用自动整理，并将 {restored} 个文件全部还原至桌面。";
+
+        if (dialog.ExitAfterRestore)
+        {
+            System.Windows.MessageBox.Show(summary, "DeskBox 还原完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown();
+        }
+        else if (skippedCount > 0)
+        {
+            System.Windows.MessageBox.Show(summary, "DeskBox 还原完成", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        else
+        {
+            _trayIcon?.ShowBalloonTip(3000, "DeskBox 还原完成", summary);
+        }
+    }
+
+    private static void SyncStartupPathIfEnabled()
+    {
+        try
+        {
+            if (!IsStartupEnabled())
+                return;
+
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath))
+                return;
+
+            string expectedValue = $"\"{exePath}\"";
+            using var key = Registry.CurrentUser.OpenSubKey(StartupRegistryKey, true);
+            if (key == null) return;
+
+            var currentVal = key.GetValue(AppName) as string;
+            if (!string.Equals(currentVal, expectedValue, StringComparison.OrdinalIgnoreCase))
+            {
+                key.SetValue(AppName, expectedValue);
+                LogService.Info($"Updated startup registry path to '{expectedValue}'.");
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("SyncStartupPathIfEnabled failed", ex);
+        }
     }
 
     private void HandleToggleSystemIcons()

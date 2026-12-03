@@ -33,14 +33,23 @@ public static class DesktopIconService
         ClsidNetwork
     };
 
+    private const uint SHCNE_CREATE = 0x00000002;
+    private const uint SHCNE_DELETE = 0x00000004;
+    private const uint SHCNE_MKDIR = 0x00000008;
+    private const uint SHCNE_RMDIR = 0x00000010;
+    private const uint SHCNE_UPDATEDIR = 0x00001000;
     private const uint SHCNE_ASSOCCHANGED = 0x08000000;
     private const uint SHCNF_IDLIST = 0x0000;
+    private const uint SHCNF_PATHW = 0x0005;
     private const uint WM_COMMAND = 0x0111;
     private const uint SMTO_ABORTIFHUNG = 0x0002;
     private static readonly IntPtr CmdRefreshDesktop = new(0x7103);
 
     [DllImport("shell32.dll")]
     private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern void SHChangeNotify(uint wEventId, uint uFlags, string? dwItem1, string? dwItem2);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
@@ -84,7 +93,11 @@ public static class DesktopIconService
     {
         bool targetHide = !AreSystemIconsHidden();
         nowHidden = targetHide;
+        return SetSystemIconsHidden(targetHide);
+    }
 
+    public static bool SetSystemIconsHidden(bool hide)
+    {
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(HideIconsSubKey, writable: true);
@@ -94,24 +107,50 @@ public static class DesktopIconService
                 return false;
             }
 
-            int regVal = targetHide ? 1 : 0;
+            int regVal = hide ? 1 : 0;
             foreach (var clsid in AllManagedIconClsids)
             {
                 key.SetValue(clsid, regVal, RegistryValueKind.DWord);
             }
 
             RefreshDesktopShell();
-            LogService.Info($"Desktop system icons toggled: hidden={targetHide}");
+            LogService.Info($"Desktop system icons set: hidden={hide}");
             return true;
         }
         catch (Exception ex)
         {
-            LogService.Error("Failed to toggle desktop system icons", ex);
+            LogService.Error("Failed to update desktop system icons", ex);
             return false;
         }
     }
 
-    private static void RefreshDesktopShell()
+    public static void NotifyShellItemMoved(string? oldPath, string? newPath, bool isDirectory)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(oldPath))
+            {
+                SHChangeNotify(isDirectory ? SHCNE_RMDIR : SHCNE_DELETE, SHCNF_PATHW, oldPath, null);
+                var oldParent = System.IO.Path.GetDirectoryName(oldPath);
+                if (!string.IsNullOrWhiteSpace(oldParent))
+                    SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, oldParent, null);
+            }
+
+            if (!string.IsNullOrWhiteSpace(newPath))
+            {
+                SHChangeNotify(isDirectory ? SHCNE_MKDIR : SHCNE_CREATE, SHCNF_PATHW, newPath, null);
+                var newParent = System.IO.Path.GetDirectoryName(newPath);
+                if (!string.IsNullOrWhiteSpace(newParent))
+                    SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, newParent, null);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("NotifyShellItemMoved failed", ex);
+        }
+    }
+
+    public static void RefreshDesktopShell()
     {
         try
         {

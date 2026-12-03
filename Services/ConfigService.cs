@@ -70,6 +70,8 @@ public class ConfigService
 
                     EnsureFallbackCategory(config);
                     EnsureAccentColors(config);
+                    config.BoxBackgroundColor = NormalizeHexColor(config.BoxBackgroundColor, "#14151A") ?? "#14151A";
+                    config.BoxOpacity = ClampBoxOpacity(config.BoxOpacity);
                     if (!config.HasCompletedOnboarding)
                     {
                         // Existing config.json indicates an upgraded user; skip first-run onboarding.
@@ -125,6 +127,47 @@ public class ConfigService
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "DeskBox");
+    }
+
+    public static string? NormalizeHexColor(string? input, string? fallback)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return fallback;
+
+        string s = input.Trim();
+        if (!s.StartsWith('#'))
+            s = "#" + s;
+
+        if (s.Length == 4)
+        {
+            // Expand #RGB -> #RRGGBB
+            char r = s[1], g = s[2], b = s[3];
+            if (IsHexDigit(r) && IsHexDigit(g) && IsHexDigit(b))
+                return $"#{char.ToUpperInvariant(r)}{char.ToUpperInvariant(r)}{char.ToUpperInvariant(g)}{char.ToUpperInvariant(g)}{char.ToUpperInvariant(b)}{char.ToUpperInvariant(b)}";
+            return fallback;
+        }
+
+        if (s.Length == 7)
+        {
+            for (int i = 1; i < 7; i++)
+            {
+                if (!IsHexDigit(s[i]))
+                    return fallback;
+            }
+            return s.ToUpperInvariant();
+        }
+
+        return fallback;
+    }
+
+    private static bool IsHexDigit(char c) =>
+        (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+    public static double ClampBoxOpacity(double opacity)
+    {
+        if (double.IsNaN(opacity) || double.IsInfinity(opacity))
+            return 0.78;
+        return Math.Clamp(opacity, 0.25, 0.98);
     }
 
     public static List<string> GetDefaultIgnoredNames() => new()

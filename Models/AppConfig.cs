@@ -18,6 +18,8 @@ public class CategoryConfig
     public double Height { get; set; } = 320;
     public bool IsCollapsed { get; set; }
     public string SortMode { get; set; } = "name_asc";
+    public string? BackgroundColor { get; set; }
+    public double? BackgroundOpacity { get; set; }
 }
 
 public class AppConfig
@@ -29,6 +31,8 @@ public class AppConfig
     public bool MoveFolders { get; set; } = true;
     public bool LockLayout { get; set; } = false;
     public bool HasCompletedOnboarding { get; set; } = false;
+    public string BoxBackgroundColor { get; set; } = "#14151A";
+    public double BoxOpacity { get; set; } = 0.78;
     public List<string> IgnoredNames { get; set; } = new() { "desktop.ini", "Thumbs.db", "DeskBox.lnk", "DeskBox.exe" };
     public List<CategoryConfig> Categories { get; set; } = new();
 }

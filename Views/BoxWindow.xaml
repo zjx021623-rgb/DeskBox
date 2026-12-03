@@ -26,9 +26,86 @@
             </MenuItem>
             <Separator/>
             <MenuItem Header="搜索框内文件 (Ctrl+F)" Click="SearchBtn_Click"/>
+            <MenuItem Header="重命名此板块" Click="MenuRenameBox_Click"/>
+            <MenuItem Header="刷新图标" Click="MenuRefreshIcons_Click"/>
             <Separator/>
             <MenuItem Header="分类与设置..." Click="MenuOpenSettings_Click"/>
         </ContextMenu>
+
+        <!-- Minimal 5px Hover ScrollBar -->
+        <Style x:Key="MinimalThumbStyle" TargetType="Thumb">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="Bd" Background="#48FFFFFF" CornerRadius="2.5" Margin="1,2"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#88FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#AAFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MinimalScrollBarStyle" TargetType="ScrollBar">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="MinWidth" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" IsHitTestVisible="False"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource MinimalThumbStyle}"/>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" IsHitTestVisible="False"/>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HoverScrollViewerStyle" TargetType="ScrollViewer">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid>
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                                    Margin="{TemplateBinding Padding}"
+                                                    CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,4,2,4"
+                                       Style="{StaticResource MinimalScrollBarStyle}"
+                                       Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Value="{TemplateBinding VerticalOffset}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                                       Opacity="0"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=RootBorder}" Value="True">
+                                <Setter TargetName="PART_VerticalScrollBar" Property="Opacity" Value="1"/>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <Style x:Key="HeaderIconButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -68,7 +145,8 @@
             </Grid.RowDefinitions>
 
             <!-- Header Bar (Draggable) -->
-            <Border Grid.Row="0"
+            <Border x:Name="HeaderBorder"
+                    Grid.Row="0"
                     Background="#0BFFFFFF"
                     BorderBrush="#12FFFFFF"
                     BorderThickness="0,0,0,1"
@@ -98,7 +176,8 @@
                                    FontSize="13"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
-                        <Border Background="#18FFFFFF"
+                        <Border x:Name="CountBadgeBorder"
+                                Background="#18FFFFFF"
                                 CornerRadius="8"
                                 Padding="6,1"
                                 Margin="8,0,0,0"
@@ -197,7 +276,8 @@
                 </Border>
 
                 <ScrollViewer Grid.Row="1"
-                              VerticalScrollBarVisibility="Hidden"
+                              Style="{StaticResource HoverScrollViewerStyle}"
+                              VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
                               Padding="10,8,10,10">
                     <ItemsControl x:Name="ItemsList">
@@ -246,7 +326,6 @@
                                                Margin="0,2,0,5"
                                                RenderOptions.BitmapScalingMode="HighQuality"/>
                                         <TextBlock Text="{Binding Name}"
-                                                   Foreground="#E4E4E7"
                                                    FontSize="11"
                                                    TextAlignment="Center"
                                                    TextWrapping="Wrap"

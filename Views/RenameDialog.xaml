@@ -21,7 +21,8 @@
         </Border.Effect>
 
         <StackPanel Margin="18,16,18,16">
-            <TextBlock Text="重命名项目"
+            <TextBlock x:Name="TitleText"
+                       Text="重命名项目"
                        Foreground="#F4F4F5"
                        FontSize="14"
                        FontWeight="SemiBold"/>

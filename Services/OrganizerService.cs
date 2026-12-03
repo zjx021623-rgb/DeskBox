@@ -255,6 +255,7 @@ public class OrganizerService : IDisposable
             if (records.Count > 0)
             {
                 AppendHistory(records);
+                DesktopIconService.RefreshDesktopShell();
                 CategoriesUpdated?.Invoke();
             }
 
@@ -276,6 +277,9 @@ public class OrganizerService : IDisposable
 
                 var ext = Path.GetExtension(file);
                 if (TempExtensions.Contains(ext))
+                    continue;
+
+                if (!IsFileReadyForOrganize(file))
                     continue;
 
                 var targetCat = MatchCategory(file);
@@ -361,6 +365,7 @@ public class OrganizerService : IDisposable
             if (records.Count > 0)
             {
                 AppendHistory(records);
+                DesktopIconService.RefreshDesktopShell();
                 CategoriesUpdated?.Invoke();
             }
 
@@ -596,9 +601,186 @@ public class OrganizerService : IDisposable
 
             SaveHistory(remaining);
             if (restored > 0)
+            {
+                DesktopIconService.RefreshDesktopShell();
                 CategoriesUpdated?.Invoke();
+            }
 
             return restored;
+        }
+    }
+
+    public int CountOrganizedItems()
+    {
+        int count = 0;
+        foreach (var cat in _config.Categories)
+        {
+            var folder = GetCategoryFolder(cat);
+            if (!Directory.Exists(folder))
+                continue;
+
+            try
+            {
+                var dirInfo = new DirectoryInfo(folder);
+                foreach (var entry in dirInfo.EnumerateFileSystemInfos())
+                {
+                    if ((entry.Attributes & FileAttributes.Hidden) != 0 ||
+                        (entry.Attributes & FileAttributes.System) != 0)
+                        continue;
+                    count++;
+                }
+            }
+            catch (Exception ex)
+            {
+                LogService.Warn($"CountOrganizedItems failed for '{folder}'", ex);
+            }
+        }
+        return count;
+    }
+
+    public int RestoreAllToDesktop(out int skippedCount)
+    {
+        skippedCount = 0;
+        lock (_organizeLock)
+        {
+            var history = LoadHistory();
+
+            // Trace multi-hop moves (A -> B -> C) back to earliest source path A
+            var originByCurrent = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rec in history)
+            {
+                if (string.IsNullOrWhiteSpace(rec.SourcePath) || string.IsNullOrWhiteSpace(rec.DestinationPath))
+                    continue;
+
+                if (originByCurrent.TryGetValue(rec.SourcePath, out var earlierOrigin))
+                {
+                    originByCurrent.Remove(rec.SourcePath);
+                    originByCurrent[rec.DestinationPath] = earlierOrigin;
+                }
+                else
+                {
+                    originByCurrent[rec.DestinationPath] = rec.SourcePath;
+                }
+            }
+
+            int restored = 0;
+            var failedDestinationPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            _suppressCategoryWatcher = true;
+            try
+            {
+                foreach (var cat in _config.Categories)
+                {
+                    var folder = GetCategoryFolder(cat);
+                    if (!Directory.Exists(folder))
+                        continue;
+
+                    FileSystemInfo[] entries;
+                    try
+                    {
+                        entries = new DirectoryInfo(folder).GetFileSystemInfos();
+                    }
+                    catch (Exception ex)
+                    {
+                        LogService.Warn($"RestoreAllToDesktop enumeration failed for '{folder}'", ex);
+                        continue;
+                    }
+
+                    foreach (var entry in entries)
+                    {
+                        if ((entry.Attributes & FileAttributes.Hidden) != 0 ||
+                            (entry.Attributes & FileAttributes.System) != 0)
+                            continue;
+
+                        bool isDir = entry is DirectoryInfo;
+                        string targetDir = _desktopPath;
+                        string targetName = entry.Name;
+
+                        if (originByCurrent.TryGetValue(entry.FullName, out var origPath))
+                        {
+                            var origParent = Path.GetDirectoryName(origPath);
+                            var origName = Path.GetFileName(origPath);
+                            if (!string.IsNullOrWhiteSpace(origParent))
+                                targetDir = origParent;
+                            if (!string.IsNullOrWhiteSpace(origName))
+                                targetName = origName;
+                        }
+
+                        string? moved = MoveEntryWithDesktopFallback(entry.FullName, isDir, targetDir, targetName);
+                        if (moved != null)
+                        {
+                            restored++;
+                        }
+                        else
+                        {
+                            skippedCount++;
+                            failedDestinationPaths.Add(entry.FullName);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                _suppressCategoryWatcher = false;
+            }
+
+            var remainingHistory = history
+                .Where(r => failedDestinationPaths.Contains(r.DestinationPath))
+                .ToList();
+            SaveHistory(remainingHistory);
+
+            DesktopIconService.RefreshDesktopShell();
+            if (restored > 0)
+                CategoriesUpdated?.Invoke();
+
+            LogService.Info($"RestoreAllToDesktop finished: restored={restored}, skipped={skippedCount}");
+            return restored;
+        }
+    }
+
+    private string? MoveEntryWithDesktopFallback(string sourcePath, bool isDir, string preferredDir, string targetName)
+    {
+        try
+        {
+            Directory.CreateDirectory(preferredDir);
+        }
+        catch
+        {
+            preferredDir = _desktopPath;
+        }
+
+        string? moved = isDir
+            ? SafeMoveDirectory(sourcePath, preferredDir, targetName)
+            : SafeMoveFile(sourcePath, preferredDir, targetName);
+
+        if (moved != null)
+            return moved;
+
+        // Fallback to current user's desktop if Public\Desktop failed (e.g., UnauthorizedAccessException)
+        if (!string.Equals(preferredDir.TrimEnd('\\'), _desktopPath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+        {
+            return isDir
+                ? SafeMoveDirectory(sourcePath, _desktopPath, targetName)
+                : SafeMoveFile(sourcePath, _desktopPath, targetName);
+        }
+
+        return null;
+    }
+
+    private static bool IsFileReadyForOrganize(string filePath)
+    {
+        try
+        {
+            var info = new FileInfo(filePath);
+            if (!info.Exists || info.Length == 0)
+                return false;
+
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -760,9 +942,21 @@ public class OrganizerService : IDisposable
             }
             else
             {
+                DateTime ctime = File.GetCreationTimeUtc(sourceFile);
+                DateTime mtime = File.GetLastWriteTimeUtc(sourceFile);
                 File.Copy(sourceFile, targetPath, overwrite: false);
+                try
+                {
+                    File.SetCreationTimeUtc(targetPath, ctime);
+                    File.SetLastWriteTimeUtc(targetPath, mtime);
+                }
+                catch
+                {
+                    // Non-fatal if timestamp preservation fails
+                }
                 File.Delete(sourceFile);
             }
+            DesktopIconService.NotifyShellItemMoved(sourceFile, targetPath, isDirectory: false);
             return targetPath;
         }
         catch (Exception ex)
@@ -793,6 +987,7 @@ public class OrganizerService : IDisposable
                 CopyDirectoryRecursive(sourceDir, targetPath);
                 Directory.Delete(sourceDir, recursive: true);
             }
+            DesktopIconService.NotifyShellItemMoved(sourceDir, targetPath, isDirectory: true);
             return targetPath;
         }
         catch (Exception ex)

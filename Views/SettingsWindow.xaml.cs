@@ -24,6 +24,8 @@ public sealed class CategoryEditItem : INotifyPropertyChanged
     public bool IsFolderCategory { get; init; }
     public List<string> Extensions { get; set; } = new();
     public List<string> Keywords { get; set; } = new();
+    public string? BackgroundColor { get; set; }
+    public double? BackgroundOpacity { get; set; }
 
     public string Name
     {
@@ -65,6 +67,9 @@ public sealed class SettingsSavePayload
     public bool MoveFolders { get; init; }
     public bool LockLayout { get; init; }
     public bool StartupEnabled { get; init; }
+    public string BoxBackgroundColor { get; init; } = "#14151A";
+    public double BoxOpacity { get; init; } = 0.78;
+    public bool OrganizeAfterSave { get; init; }
     public List<string> IgnoredNames { get; init; } = new();
     public List<CategoryEditItem> Categories { get; init; } = new();
 }
@@ -84,11 +89,21 @@ public partial class SettingsWindow : Window
         "#F472B6", "#38BDF8", "#FB923C", "#4ADE80", "#94A3B8"
     };
 
+    private static readonly string[] BgSwatchColors =
+    {
+        "#14151A", "#0F172A", "#1E1E24", "#18221D", "#231B18",
+        "#2A2438", "#F4F4F5", "#F5F0E6"
+    };
+
     private readonly ObservableCollection<string> _ignoredNames = new();
     private readonly ObservableCollection<CategoryEditItem> _categories = new();
     private readonly Action<SettingsSavePayload> _onSave;
     private readonly Action _onOpenRoot;
     private readonly Action _onOpenConfig;
+    private readonly Action _onRestoreAll;
+    private readonly Action _onRefreshIcons;
+    private string _globalBgColor;
+    private double _globalOpacity;
     private bool _isUpdatingEditor;
 
     public SettingsWindow(
@@ -96,18 +111,32 @@ public partial class SettingsWindow : Window
         bool startupEnabled,
         Action<SettingsSavePayload> onSave,
         Action onOpenRoot,
-        Action onOpenConfig)
+        Action onOpenConfig,
+        Action onRestoreAll,
+        Action onRefreshIcons)
     {
         InitializeComponent();
         _onSave = onSave;
         _onOpenRoot = onOpenRoot;
         _onOpenConfig = onOpenConfig;
+        _onRestoreAll = onRestoreAll;
+        _onRefreshIcons = onRefreshIcons;
 
         RootFolderBox.Text = snapshotConfig.RootFolder;
         AutoWatchCheck.IsChecked = snapshotConfig.AutoWatch;
         MoveFoldersCheck.IsChecked = snapshotConfig.MoveFolders;
         LockLayoutCheck.IsChecked = snapshotConfig.LockLayout;
         StartupCheck.IsChecked = startupEnabled;
+
+        _globalBgColor = ConfigService.NormalizeHexColor(snapshotConfig.BoxBackgroundColor, "#14151A") ?? "#14151A";
+        _globalOpacity = ConfigService.ClampBoxOpacity(snapshotConfig.BoxOpacity);
+
+        _isUpdatingEditor = true;
+        GlobalBgHexBox.Text = _globalBgColor;
+        GlobalOpacitySlider.Value = _globalOpacity;
+        GlobalOpacityText.Text = $"{Math.Round(_globalOpacity * 100)}%";
+        RefreshSwatchList(GlobalBgSwatchesControl, BgSwatchColors, _globalBgColor);
+        _isUpdatingEditor = false;
 
         foreach (var name in snapshotConfig.IgnoredNames)
             _ignoredNames.Add(name);
@@ -125,7 +154,9 @@ public partial class SettingsWindow : Window
                 IsFolderCategory = cat.IsFolderCategory,
                 AccentColor = string.IsNullOrWhiteSpace(cat.AccentColor) ? "#60A5FA" : cat.AccentColor,
                 Extensions = new List<string>(cat.Extensions),
-                Keywords = new List<string>(cat.Keywords)
+                Keywords = new List<string>(cat.Keywords),
+                BackgroundColor = cat.BackgroundColor,
+                BackgroundOpacity = cat.BackgroundOpacity
             });
         }
 
@@ -138,8 +169,9 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            if (!string.IsNullOrWhiteSpace(hex) &&
-                ColorConverter.ConvertFromString(hex) is Color color)
+            var normalized = ConfigService.NormalizeHexColor(hex, null);
+            if (!string.IsNullOrWhiteSpace(normalized) &&
+                ColorConverter.ConvertFromString(normalized) is Color color)
             {
                 var brush = new SolidColorBrush(color);
                 brush.Freeze();
@@ -171,6 +203,40 @@ public partial class SettingsWindow : Window
     private void OpenRootBtn_Click(object sender, RoutedEventArgs e) => _onOpenRoot();
 
     private void OpenConfigBtn_Click(object sender, RoutedEventArgs e) => _onOpenConfig();
+
+    private void RestoreAllBtn_Click(object sender, RoutedEventArgs e) => _onRestoreAll();
+
+    private void RefreshIconsBtn_Click(object sender, RoutedEventArgs e) => _onRefreshIcons();
+
+    private void GlobalBgSwatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string hex)
+        {
+            _globalBgColor = hex;
+            _isUpdatingEditor = true;
+            GlobalBgHexBox.Text = hex;
+            RefreshSwatchList(GlobalBgSwatchesControl, BgSwatchColors, hex);
+            _isUpdatingEditor = false;
+        }
+    }
+
+    private void GlobalBgHexBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isUpdatingEditor) return;
+        var normalized = ConfigService.NormalizeHexColor(GlobalBgHexBox.Text, null);
+        if (normalized != null)
+        {
+            _globalBgColor = normalized;
+            RefreshSwatchList(GlobalBgSwatchesControl, BgSwatchColors, normalized);
+        }
+    }
+
+    private void GlobalOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isUpdatingEditor || GlobalOpacityText == null) return;
+        _globalOpacity = ConfigService.ClampBoxOpacity(e.NewValue);
+        GlobalOpacityText.Text = $"{Math.Round(_globalOpacity * 100)}%";
+    }
 
     private void AddIgnoredBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -216,10 +282,12 @@ public partial class SettingsWindow : Window
                 DeleteCategoryBtn.IsEnabled = false;
                 CatNameBox.Text = string.Empty;
                 CatFolderBox.Text = string.Empty;
+                CatAccentHexBox.Text = string.Empty;
                 CatExtensionsBox.Text = string.Empty;
                 CatKeywordsBox.Text = string.Empty;
                 SpecialCategoryHint.Text = string.Empty;
                 ColorSwatchesControl.ItemsSource = null;
+                CatBgSwatchesControl.ItemsSource = null;
                 return;
             }
 
@@ -228,8 +296,19 @@ public partial class SettingsWindow : Window
 
             CatNameBox.Text = selected.Name;
             CatFolderBox.Text = selected.IsNew ? "（保存时自动生成）" : selected.FolderName;
+            CatAccentHexBox.Text = selected.AccentColor;
             CatExtensionsBox.Text = string.Join(", ", selected.Extensions);
             CatKeywordsBox.Text = string.Join(", ", selected.Keywords);
+
+            bool followGlobal = string.IsNullOrWhiteSpace(selected.BackgroundColor) && !selected.BackgroundOpacity.HasValue;
+            CatFollowGlobalCheck.IsChecked = followGlobal;
+            CatAppearancePanel.IsEnabled = !followGlobal;
+
+            string catBg = ConfigService.NormalizeHexColor(selected.BackgroundColor, null) ?? _globalBgColor;
+            double catOpacity = ConfigService.ClampBoxOpacity(selected.BackgroundOpacity ?? _globalOpacity);
+            CatBgHexBox.Text = catBg;
+            CatOpacitySlider.Value = catOpacity;
+            CatOpacityText.Text = $"{Math.Round(catOpacity * 100)}%";
 
             bool isRuleEditable = !selected.IsFallback && !selected.IsFolderCategory;
             CatExtensionsBox.IsReadOnly = !isRuleEditable;
@@ -241,7 +320,8 @@ public partial class SettingsWindow : Window
                     ? "此分类为兜底分类，自动接收未匹配到其他规则的桌面文件，不可删除。"
                     : "提示：优先级越靠上的分类越先匹配；修改分类名称不会更改磁盘已有目录名。";
 
-            RefreshSwatches(selected.AccentColor);
+            RefreshSwatchList(ColorSwatchesControl, SwatchColors, selected.AccentColor);
+            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, catBg);
         }
         finally
         {
@@ -249,20 +329,18 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void RefreshSwatches(string activeHex)
+    private static void RefreshSwatchList(ItemsControl control, string[] palette, string activeHex)
     {
         var ringSelected = Brushes.White;
         var ringNormal = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
         ringNormal.Freeze();
 
-        var swatches = SwatchColors.Select(hex => new ColorSwatchItem
+        control.ItemsSource = palette.Select(hex => new ColorSwatchItem
         {
             Hex = hex,
             Brush = ParseBrushOrDefault(hex),
             RingBrush = string.Equals(hex, activeHex, StringComparison.OrdinalIgnoreCase) ? ringSelected : ringNormal
         }).ToList();
-
-        ColorSwatchesControl.ItemsSource = swatches;
     }
 
     private void ColorSwatch_Click(object sender, RoutedEventArgs e)
@@ -272,7 +350,89 @@ public partial class SettingsWindow : Window
         if (sender is Button btn && btn.Tag is string hex)
         {
             selected.AccentColor = hex;
-            RefreshSwatches(hex);
+            _isUpdatingEditor = true;
+            CatAccentHexBox.Text = hex;
+            RefreshSwatchList(ColorSwatchesControl, SwatchColors, hex);
+            _isUpdatingEditor = false;
+        }
+    }
+
+    private void CatAccentHexBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isUpdatingEditor) return;
+        if (CategoryListBox.SelectedItem is not CategoryEditItem selected)
+            return;
+        var normalized = ConfigService.NormalizeHexColor(CatAccentHexBox.Text, null);
+        if (normalized != null)
+        {
+            selected.AccentColor = normalized;
+            RefreshSwatchList(ColorSwatchesControl, SwatchColors, normalized);
+        }
+    }
+
+    private void CatFollowGlobalCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingEditor) return;
+        if (CategoryListBox.SelectedItem is not CategoryEditItem selected)
+            return;
+
+        bool followGlobal = CatFollowGlobalCheck.IsChecked == true;
+        CatAppearancePanel.IsEnabled = !followGlobal;
+
+        if (followGlobal)
+        {
+            selected.BackgroundColor = null;
+            selected.BackgroundOpacity = null;
+        }
+        else
+        {
+            selected.BackgroundColor = ConfigService.NormalizeHexColor(CatBgHexBox.Text, _globalBgColor) ?? _globalBgColor;
+            selected.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
+        }
+    }
+
+    private void CatBgSwatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (CategoryListBox.SelectedItem is not CategoryEditItem selected)
+            return;
+        if (sender is Button btn && btn.Tag is string hex)
+        {
+            selected.BackgroundColor = hex;
+            if (!selected.BackgroundOpacity.HasValue)
+                selected.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
+
+            _isUpdatingEditor = true;
+            CatBgHexBox.Text = hex;
+            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, hex);
+            _isUpdatingEditor = false;
+        }
+    }
+
+    private void CatBgHexBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isUpdatingEditor) return;
+        if (CategoryListBox.SelectedItem is not CategoryEditItem selected || CatFollowGlobalCheck.IsChecked == true)
+            return;
+
+        var normalized = ConfigService.NormalizeHexColor(CatBgHexBox.Text, null);
+        if (normalized != null)
+        {
+            selected.BackgroundColor = normalized;
+            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, normalized);
+        }
+    }
+
+    private void CatOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isUpdatingEditor || CatOpacityText == null) return;
+        double clamped = ConfigService.ClampBoxOpacity(e.NewValue);
+        CatOpacityText.Text = $"{Math.Round(clamped * 100)}%";
+
+        if (CategoryListBox.SelectedItem is CategoryEditItem selected && CatFollowGlobalCheck.IsChecked != true)
+        {
+            selected.BackgroundOpacity = clamped;
+            if (string.IsNullOrWhiteSpace(selected.BackgroundColor))
+                selected.BackgroundColor = ConfigService.NormalizeHexColor(CatBgHexBox.Text, _globalBgColor) ?? _globalBgColor;
         }
     }
 
@@ -364,11 +524,47 @@ public partial class SettingsWindow : Window
 
     private void SaveBtn_Click(object sender, RoutedEventArgs e)
     {
-        // Flush active textbox edits for the currently selected category
-        if (CategoryListBox.SelectedItem is CategoryEditItem current && !current.IsFallback && !current.IsFolderCategory)
+        var validGlobalBg = ConfigService.NormalizeHexColor(GlobalBgHexBox.Text, null);
+        if (validGlobalBg == null)
         {
-            current.Extensions = ConfigService.ParseExtensions(CatExtensionsBox.Text);
-            current.Keywords = ConfigService.ParseKeywords(CatKeywordsBox.Text);
+            MainTabControl.SelectedIndex = 0;
+            MessageBox.Show("全局区块底色 Hex 格式无效，请输入类似 #14151A 的 6 位十六进制颜色。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
+            GlobalBgHexBox.Focus();
+            return;
+        }
+        _globalBgColor = validGlobalBg;
+
+        if (CategoryListBox.SelectedItem is CategoryEditItem current)
+        {
+            if (!current.IsFallback && !current.IsFolderCategory)
+            {
+                current.Extensions = ConfigService.ParseExtensions(CatExtensionsBox.Text);
+                current.Keywords = ConfigService.ParseKeywords(CatKeywordsBox.Text);
+            }
+
+            var validAccent = ConfigService.NormalizeHexColor(CatAccentHexBox.Text, null);
+            if (validAccent == null)
+            {
+                MainTabControl.SelectedIndex = 1;
+                MessageBox.Show("当前分类的强调色 Hex 格式无效，请输入类似 #60A5FA 的颜色值。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
+                CatAccentHexBox.Focus();
+                return;
+            }
+            current.AccentColor = validAccent;
+
+            if (CatFollowGlobalCheck.IsChecked != true)
+            {
+                var validCatBg = ConfigService.NormalizeHexColor(CatBgHexBox.Text, null);
+                if (validCatBg == null)
+                {
+                    MainTabControl.SelectedIndex = 1;
+                    MessageBox.Show("当前分类的独立区块底色 Hex 格式无效，请输入类似 #14151A 的颜色值。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    CatBgHexBox.Focus();
+                    return;
+                }
+                current.BackgroundColor = validCatBg;
+                current.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
+            }
         }
 
         foreach (var cat in _categories)
@@ -390,6 +586,9 @@ public partial class SettingsWindow : Window
             MoveFolders = MoveFoldersCheck.IsChecked == true,
             LockLayout = LockLayoutCheck.IsChecked == true,
             StartupEnabled = StartupCheck.IsChecked == true,
+            BoxBackgroundColor = _globalBgColor,
+            BoxOpacity = ConfigService.ClampBoxOpacity(_globalOpacity),
+            OrganizeAfterSave = OrganizeAfterSaveCheck.IsChecked == true,
             IgnoredNames = _ignoredNames.ToList(),
             Categories = _categories.ToList()
         };

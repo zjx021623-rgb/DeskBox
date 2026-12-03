@@ -55,8 +55,10 @@ public partial class BoxWindow : Window
     private readonly OrganizerService _organizer;
     private readonly Action _saveConfigCallback;
     private readonly Action? _openSettingsCallback;
+    private readonly Func<(string BgColor, double Opacity)>? _getGlobalAppearance;
     private readonly IReadOnlyList<BoxWindow> _allBoxes;
     private readonly Func<bool> _isLayoutLocked;
+    private SolidColorBrush _normalBorderBrush = NormalBorderBrush;
     private List<DesktopItem> _allItems = new();
     private readonly ObservableCollection<DesktopItem> _items = new();
     private bool _isInitializing = true;
@@ -87,7 +89,8 @@ public partial class BoxWindow : Window
         IReadOnlyList<BoxWindow> allBoxes,
         Func<bool> isLayoutLocked,
         Action saveConfigCallback,
-        Action? openSettingsCallback = null)
+        Action? openSettingsCallback = null,
+        Func<(string BgColor, double Opacity)>? getGlobalAppearance = null)
     {
         InitializeComponent();
         _category = category;
@@ -96,10 +99,12 @@ public partial class BoxWindow : Window
         _isLayoutLocked = isLayoutLocked;
         _saveConfigCallback = saveConfigCallback;
         _openSettingsCallback = openSettingsCallback;
+        _getGlobalAppearance = getGlobalAppearance;
 
         ItemsList.ItemsSource = _items;
         TitleText.Text = _category.Name;
         ApplyAccentColor();
+        ApplyAppearance();
 
         Left = _category.Left;
         Top = _category.Top;
@@ -128,6 +133,81 @@ public partial class BoxWindow : Window
         catch (Exception ex)
         {
             LogService.Warn($"Invalid accent color '{_category.AccentColor}' for category '{_category.Id}'", ex);
+        }
+    }
+
+    public void ApplyAppearance()
+    {
+        try
+        {
+            var (globalBg, globalOpacity) = _getGlobalAppearance?.Invoke() ?? ("#14151A", 0.78);
+            string hex = ConfigService.NormalizeHexColor(_category.BackgroundColor, null)
+                         ?? ConfigService.NormalizeHexColor(globalBg, "#14151A")
+                         ?? "#14151A";
+            double opacity = ConfigService.ClampBoxOpacity(_category.BackgroundOpacity ?? globalOpacity);
+
+            if (System.Windows.Media.ColorConverter.ConvertFromString(hex) is not System.Windows.Media.Color rgb)
+                rgb = System.Windows.Media.Color.FromRgb(0x14, 0x15, 0x1A);
+
+            byte alpha = (byte)Math.Round(opacity * 255.0);
+            RootBorder.Background = CreateFrozenBrush(alpha, rgb.R, rgb.G, rgb.B);
+
+            double luma = (0.2126 * rgb.R + 0.7152 * rgb.G + 0.0722 * rgb.B) / 255.0;
+            bool useDarkForeground = luma > 0.62 && opacity >= 0.55;
+
+            if (useDarkForeground)
+            {
+                var primaryFg = CreateFrozenBrush(0xFF, 0x18, 0x18, 0x1B);
+                var secondaryFg = CreateFrozenBrush(0xFF, 0x52, 0x52, 0x5B);
+                var mutedFg = CreateFrozenBrush(0xAA, 0x3F, 0x3F, 0x46);
+
+                TitleText.Foreground = primaryFg;
+                ItemsList.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, primaryFg);
+                CountText.Foreground = secondaryFg;
+                SearchBtn.Foreground = secondaryFg;
+                OpenFolderBtn.Foreground = secondaryFg;
+                CollapseBtn.Foreground = secondaryFg;
+                EmptyHintText.Foreground = mutedFg;
+                SearchBox.Foreground = primaryFg;
+                SearchPlaceholder.Foreground = mutedFg;
+
+                HeaderBorder.Background = CreateFrozenBrush(0x12, 0x00, 0x00, 0x00);
+                HeaderBorder.BorderBrush = CreateFrozenBrush(0x1C, 0x00, 0x00, 0x00);
+                CountBadgeBorder.Background = CreateFrozenBrush(0x16, 0x00, 0x00, 0x00);
+                SearchBar.Background = CreateFrozenBrush(0x14, 0x00, 0x00, 0x00);
+                SearchBar.BorderBrush = CreateFrozenBrush(0x28, 0x00, 0x00, 0x00);
+                _normalBorderBrush = CreateFrozenBrush(0x2A, 0x00, 0x00, 0x00);
+            }
+            else
+            {
+                var primaryFg = CreateFrozenBrush(0xFF, 0xF4, 0xF4, 0xF5);
+                var itemFg = CreateFrozenBrush(0xFF, 0xE4, 0xE4, 0xE7);
+                var secondaryFg = CreateFrozenBrush(0xFF, 0xA1, 0xA1, 0xAA);
+                var mutedFg = CreateFrozenBrush(0x66, 0xFF, 0xFF, 0xFF);
+
+                TitleText.Foreground = primaryFg;
+                ItemsList.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, itemFg);
+                CountText.Foreground = secondaryFg;
+                SearchBtn.Foreground = secondaryFg;
+                OpenFolderBtn.Foreground = secondaryFg;
+                CollapseBtn.Foreground = secondaryFg;
+                EmptyHintText.Foreground = CreateFrozenBrush(0x55, 0xFF, 0xFF, 0xFF);
+                SearchBox.Foreground = primaryFg;
+                SearchPlaceholder.Foreground = mutedFg;
+
+                HeaderBorder.Background = CreateFrozenBrush(0x0B, 0xFF, 0xFF, 0xFF);
+                HeaderBorder.BorderBrush = CreateFrozenBrush(0x12, 0xFF, 0xFF, 0xFF);
+                CountBadgeBorder.Background = CreateFrozenBrush(0x18, 0xFF, 0xFF, 0xFF);
+                SearchBar.Background = CreateFrozenBrush(0x18, 0xFF, 0xFF, 0xFF);
+                SearchBar.BorderBrush = CreateFrozenBrush(0x24, 0xFF, 0xFF, 0xFF);
+                _normalBorderBrush = NormalBorderBrush;
+            }
+
+            RootBorder.BorderBrush = _normalBorderBrush;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"ApplyAppearance failed for category '{_category.Id}'", ex);
         }
     }
 
@@ -683,6 +763,38 @@ public partial class BoxWindow : Window
         _openSettingsCallback?.Invoke();
     }
 
+    private void MenuRenameBox_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new RenameDialog(
+            "重命名此板块",
+            "请输入新的收纳框显示名称（不改变磁盘目录名）",
+            _category.Name)
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        string trimmed = dialog.NewName.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            System.Windows.MessageBox.Show("板块名称不能为空。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _category.Name = trimmed;
+        TitleText.Text = trimmed;
+        _saveConfigCallback();
+    }
+
+    private void MenuRefreshIcons_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in _allItems)
+            IconHelper.Invalidate(item.FullPath);
+        RefreshItems();
+    }
+
     private void MenuCopyPath_Click(object sender, RoutedEventArgs e)
     {
         var item = GetItemFromMenuSender(sender);
@@ -724,13 +836,13 @@ public partial class BoxWindow : Window
 
     private void Window_DragLeave(object sender, System.Windows.DragEventArgs e)
     {
-        RootBorder.BorderBrush = NormalBorderBrush;
+        RootBorder.BorderBrush = _normalBorderBrush;
         RootBorder.BorderThickness = new Thickness(1);
     }
 
     private void Window_Drop(object sender, System.Windows.DragEventArgs e)
     {
-        RootBorder.BorderBrush = NormalBorderBrush;
+        RootBorder.BorderBrush = _normalBorderBrush;
         RootBorder.BorderThickness = new Thickness(1);
 
         if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) &&
