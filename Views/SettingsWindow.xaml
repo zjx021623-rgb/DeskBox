@@ -1,0 +1,572 @@
+<Window x:Class="DeskBox.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeskBox 设置与分类规则"
+        Width="740"
+        Height="520"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        KeyDown="Window_KeyDown">
+
+    <Window.Resources>
+        <!-- Primary Blue Button -->
+        <Style x:Key="PrimaryBtn" TargetType="Button">
+            <Setter Property="Background" Value="#3B82F6"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="16,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2563EB"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Secondary Glass Button -->
+        <Style x:Key="SecondaryBtn" TargetType="Button">
+            <Setter Property="Background" Value="#18FFFFFF"/>
+            <Setter Property="Foreground" Value="#E4E4E7"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="BorderBrush" Value="#24FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#28FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark CheckBox -->
+        <Style x:Key="DarkCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E4E4E7"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="Box"
+                                    Width="16"
+                                    Height="16"
+                                    CornerRadius="4"
+                                    Background="#18FFFFFF"
+                                    BorderBrush="#40FFFFFF"
+                                    BorderThickness="1"
+                                    Margin="0,0,9,0">
+                                <TextBlock x:Name="CheckMark"
+                                           Text="✓"
+                                           Foreground="#FFFFFF"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="#3B82F6"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#60A5FA"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark Input Box -->
+        <Style x:Key="DarkTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#14FFFFFF"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="CaretBrush" Value="#60A5FA"/>
+            <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#60A5FA"/>
+                            </Trigger>
+                            <Trigger Property="IsReadOnly" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0CFFFFFF"/>
+                                <Setter Property="Foreground" Value="#A1A1AA"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark TabItem -->
+        <Style x:Key="DarkTabItem" TargetType="TabItem">
+            <Setter Property="Foreground" Value="#A1A1AA"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd"
+                                Background="Transparent"
+                                CornerRadius="8"
+                                Padding="14,7"
+                                Margin="0,0,6,0">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsSelected" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="#12FFFFFF"/>
+                                <Setter Property="Foreground" Value="#E4E4E7"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#EB14151A"
+            BorderBrush="#2CFFFFFF"
+            BorderThickness="1"
+            CornerRadius="16"
+            Margin="10">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.55"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="56"/>
+            </Grid.RowDefinitions>
+
+            <!-- Title Bar -->
+            <Border Grid.Row="0"
+                    Background="#0BFFFFFF"
+                    BorderBrush="#14FFFFFF"
+                    BorderThickness="0,0,0,1"
+                    CornerRadius="16,16,0,0"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                    Cursor="SizeAll">
+                <Grid Margin="18,0,12,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="8" Height="8" Fill="#60A5FA" Margin="0,0,8,0"/>
+                        <TextBlock Text="DeskBox · 设置与分类规则"
+                                   Foreground="#F4F4F5"
+                                   FontSize="13.5"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <Button HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Width="28"
+                            Height="28"
+                            Background="Transparent"
+                            Foreground="#A1A1AA"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            Click="CancelBtn_Click"
+                            ToolTip="关闭 (Esc)">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                                    <TextBlock Text="✕" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Main Tabs -->
+            <TabControl x:Name="MainTabControl"
+                        Grid.Row="1"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Margin="16,12,16,8">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TabPanel Grid.Row="0" IsItemsHost="True" Margin="0,0,0,12"/>
+                            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </TabControl.Template>
+
+                <!-- Tab 1: General & Ignored Names -->
+                <TabItem Header="常规与忽略名单" Style="{StaticResource DarkTabItem}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.05*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: General Switches & RootFolder -->
+                        <StackPanel Grid.Column="0">
+                            <Border Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="整理根目录（只读）" Foreground="#E4E4E7" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="RootFolderBox" Grid.Column="0" IsReadOnly="True" Style="{StaticResource DarkTextBox}"/>
+                                        <Button Grid.Column="2" Content="打开目录" Style="{StaticResource SecondaryBtn}" Click="OpenRootBtn_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                                <StackPanel>
+                                    <TextBlock Text="整理与行为设置" Foreground="#E4E4E7" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <CheckBox x:Name="AutoWatchCheck" Content="自动实时整理桌面新文件" Style="{StaticResource DarkCheckBox}"/>
+                                    <CheckBox x:Name="MoveFoldersCheck" Content="自动整理桌面文件夹" Style="{StaticResource DarkCheckBox}"/>
+                                    <CheckBox x:Name="LockLayoutCheck" Content="锁定收纳框布局（防误拖拽）" Style="{StaticResource DarkCheckBox}"/>
+                                    <CheckBox x:Name="StartupCheck" Content="开机自动启动 DeskBox" Style="{StaticResource DarkCheckBox}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Right: Ignored Names -->
+                        <Border Grid.Column="2" Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Text="忽略名单（不自动整理的文件名）" Foreground="#E4E4E7" FontSize="12.5" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="1"
+                                           Text="注：DeskBox.lnk 与 DeskBox.exe 始终受系统保护。"
+                                           Foreground="#8E8E98"
+                                           FontSize="11"
+                                           Margin="0,3,0,8"/>
+
+                                <ListBox x:Name="IgnoredListBox"
+                                         Grid.Row="2"
+                                         Background="#10FFFFFF"
+                                         Foreground="#E4E4E7"
+                                         BorderBrush="#1EFFFFFF"
+                                         BorderThickness="1"
+                                         Padding="4"
+                                         FontSize="12">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Padding" Value="8,5"/>
+                                            <Setter Property="Foreground" Value="#E4E4E7"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="#333B82F6"/>
+                                                            </Trigger>
+                                                            <MultiTrigger>
+                                                                <MultiTrigger.Conditions>
+                                                                    <Condition Property="IsMouseOver" Value="True"/>
+                                                                    <Condition Property="IsSelected" Value="False"/>
+                                                                </MultiTrigger.Conditions>
+                                                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF"/>
+                                                            </MultiTrigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+
+                                <StackPanel Grid.Row="3" Margin="0,10,0,0">
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="NewIgnoredBox" Grid.Column="0" Style="{StaticResource DarkTextBox}" ToolTip="输入文件名，如 工作备忘.txt"/>
+                                        <Button Grid.Column="2" Content="添加" Style="{StaticResource SecondaryBtn}" Click="AddIgnoredBtn_Click"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Button HorizontalAlignment="Left" Content="移除选中项" Style="{StaticResource SecondaryBtn}" Click="RemoveIgnoredBtn_Click"/>
+                                        <Button HorizontalAlignment="Right" Content="恢复默认名单" Style="{StaticResource SecondaryBtn}" Click="ResetIgnoredBtn_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Tab 2: Categories & Rules -->
+                <TabItem Header="分类与规则" Style="{StaticResource DarkTabItem}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="230"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Category List & Order/Add/Delete -->
+                        <Border Grid.Column="0" Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Text="匹配优先级（自上而下）" Foreground="#A1A1AA" FontSize="11.5" Margin="2,0,0,8"/>
+
+                                <ListBox x:Name="CategoryListBox"
+                                         Grid.Row="1"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         SelectionChanged="CategoryListBox_SelectionChanged">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Padding" Value="8,7"/>
+                                            <Setter Property="Margin" Value="0,1"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="#2A3B82F6"/>
+                                                            </Trigger>
+                                                            <MultiTrigger>
+                                                                <MultiTrigger.Conditions>
+                                                                    <Condition Property="IsMouseOver" Value="True"/>
+                                                                    <Condition Property="IsSelected" Value="False"/>
+                                                                </MultiTrigger.Conditions>
+                                                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF"/>
+                                                            </MultiTrigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#F4F4F5" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding RoleBadge}" Foreground="#71717A" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <Grid Grid.Row="2" Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="+ 新建" Style="{StaticResource SecondaryBtn}" Padding="8,5" Click="AddCategoryBtn_Click"/>
+                                    <Button Grid.Column="2" Content="↑" Style="{StaticResource SecondaryBtn}" Padding="9,5" ToolTip="上移优先级" Click="MoveUpCategoryBtn_Click"/>
+                                    <Button Grid.Column="4" Content="↓" Style="{StaticResource SecondaryBtn}" Padding="9,5" ToolTip="下移优先级" Click="MoveDownCategoryBtn_Click"/>
+                                    <Button x:Name="DeleteCategoryBtn" Grid.Column="6" Content="删除" Style="{StaticResource SecondaryBtn}" Padding="8,5" Click="DeleteCategoryBtn_Click"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Right: Selected Category Rule Editor -->
+                        <Border Grid.Column="2" Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                            <StackPanel x:Name="CategoryEditorPanel">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="分类显示名称 *" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="CatNameBox" Style="{StaticResource DarkTextBox}" TextChanged="CatNameBox_TextChanged"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" MinWidth="130">
+                                        <TextBlock Text="磁盘目录名（不可改）" Foreground="#8E8E98" FontSize="12" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="CatFolderBox" Style="{StaticResource DarkTextBox}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="强调色" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,6"/>
+                                <ItemsControl x:Name="ColorSwatchesControl" Margin="0,0,0,12">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Width="24"
+                                                    Height="24"
+                                                    Margin="0,0,8,4"
+                                                    Cursor="Hand"
+                                                    Tag="{Binding Hex}"
+                                                    Click="ColorSwatch_Click">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border CornerRadius="12"
+                                                                Background="{Binding Brush}"
+                                                                BorderBrush="{Binding RingBrush}"
+                                                                BorderThickness="2"/>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="匹配文件后缀（逗号或空格分隔，如：pdf, *.DOCX, .txt）" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CatExtensionsBox"
+                                         Style="{StaticResource DarkTextBox}"
+                                         Height="62"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         Margin="0,0,0,10"
+                                         LostFocus="CatExtensionsBox_LostFocus"/>
+
+                                <TextBlock Text="匹配关键词（文件名包含即命中，逗号或换行分隔）" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CatKeywordsBox"
+                                         Style="{StaticResource DarkTextBox}"
+                                         Height="62"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         LostFocus="CatKeywordsBox_LostFocus"/>
+
+                                <TextBlock x:Name="SpecialCategoryHint"
+                                           Text=""
+                                           Foreground="#8E8E98"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+
+            <!-- Footer -->
+            <Border Grid.Row="2"
+                    Background="#08FFFFFF"
+                    BorderBrush="#14FFFFFF"
+                    BorderThickness="0,1,0,0"
+                    CornerRadius="0,0,16,16"
+                    Padding="18,0">
+                <Grid>
+                    <Button HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Content="打开 config.json"
+                            Style="{StaticResource SecondaryBtn}"
+                            Click="OpenConfigBtn_Click"/>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="取消"
+                                Style="{StaticResource SecondaryBtn}"
+                                Margin="0,0,10,0"
+                                Width="80"
+                                Click="CancelBtn_Click"/>
+                        <Button Content="保存并应用"
+                                Style="{StaticResource PrimaryBtn}"
+                                Click="SaveBtn_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
