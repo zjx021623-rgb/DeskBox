@@ -28,6 +28,9 @@ public partial class UpdateWindow : Window
             UpdateNowBtn.IsEnabled = false;
             UpdateNowBtn.Content = "暂无安装包资源";
         }
+
+        GlassEffectHelper.AttachGlass(this);
+        Loaded += (_, _) => GlassEffectHelper.PlayPopupEnterAnimation(RootBorder);
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

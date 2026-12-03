@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using DeskBox.Services;
 
 namespace DeskBox.Views;
 
@@ -19,6 +20,15 @@ public partial class RestoreConfirmDialog : Window
         RestoreIconsCheck.IsChecked = systemIconsHidden;
         DisableStartupCheck.IsChecked = startupEnabled;
         ExitAfterCheck.IsChecked = false;
+
+        GlassEffectHelper.AttachGlass(this);
+        Loaded += (_, _) => GlassEffectHelper.PlayPopupEnterAnimation(RootBorder);
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed)
+            DragMove();
     }
 
     private void ConfirmBtn_Click(object sender, RoutedEventArgs e)

@@ -15,15 +15,17 @@ public class ConfigService
         WriteIndented = true
     };
 
+    public static readonly string DefaultAppDataDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "DeskBox");
+
     public string AppDataDir { get; }
     public string ConfigPath { get; }
     public string HistoryPath { get; }
 
     public ConfigService()
     {
-        AppDataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "DeskBox");
+        AppDataDir = DefaultAppDataDir;
         Directory.CreateDirectory(AppDataDir);
         ConfigPath = Path.Combine(AppDataDir, "config.json");
         HistoryPath = Path.Combine(AppDataDir, "history.json");
@@ -72,6 +74,11 @@ public class ConfigService
                     EnsureAccentColors(config);
                     config.BoxBackgroundColor = NormalizeHexColor(config.BoxBackgroundColor, "#14151A") ?? "#14151A";
                     config.BoxOpacity = ClampBoxOpacity(config.BoxOpacity);
+                    if (config.HotkeyModifiers == 0 || config.HotkeyKey == 0)
+                    {
+                        config.HotkeyModifiers = HotkeyHelper.DefaultModifiers;
+                        config.HotkeyKey = HotkeyHelper.DefaultKey;
+                    }
                     if (!config.HasCompletedOnboarding)
                     {
                         // Existing config.json indicates an upgraded user; skip first-run onboarding.
@@ -81,6 +88,18 @@ public class ConfigService
                     {
                         ApplyDefaultLayout(config);
                         config.LayoutVersion = 3;
+                    }
+                    if (config.LayoutVersion < 4)
+                    {
+                        if (Math.Abs(config.BoxOpacity - 0.78) < 0.001)
+                            config.BoxOpacity = 0.58;
+                        config.LayoutVersion = 4;
+                    }
+                    if (config.LayoutVersion < 5)
+                    {
+                        if (Math.Abs(config.BoxOpacity - 0.78) < 0.001 || Math.Abs(config.BoxOpacity - 0.58) < 0.001)
+                            config.BoxOpacity = 0.48;
+                        config.LayoutVersion = 5;
                         Save(config);
                     }
 
@@ -166,7 +185,7 @@ public class ConfigService
     public static double ClampBoxOpacity(double opacity)
     {
         if (double.IsNaN(opacity) || double.IsInfinity(opacity))
-            return 0.78;
+            return 0.48;
         return Math.Clamp(opacity, 0.25, 0.98);
     }
 
@@ -284,7 +303,7 @@ public class ConfigService
             .Select(c =>
             {
                 double w = Math.Max(200, c.Width);
-                double h = c.IsCollapsed ? 40 : Math.Max(140, c.Height);
+                double h = c.IsCollapsed ? 38 : Math.Max(140, c.Height);
                 return new Rect(c.Left, c.Top, w, h);
             })
             .ToList();
@@ -365,7 +384,7 @@ public class ConfigService
 
         var config = new AppConfig
         {
-            LayoutVersion = 3,
+            LayoutVersion = 5,
             RootFolder = root,
             AutoWatch = true,
             BoxesVisible = true,
@@ -495,6 +514,9 @@ public class ConfigService
         double col3H1 = Math.Round((usableH - gap * 2) * 0.34);
         double col3H2 = Math.Round((usableH - gap * 2) * 0.33);
 
+        var placed = new List<CategoryConfig>();
+        var customCategories = new List<CategoryConfig>();
+
         foreach (var cat in config.Categories)
         {
             cat.IsCollapsed = false;
@@ -505,44 +527,60 @@ public class ConfigService
                     cat.Top = topY;
                     cat.Width = col1W;
                     cat.Height = col1TopH;
+                    placed.Add(cat);
                     break;
                 case "folders":
                     cat.Left = col1X;
                     cat.Top = topY + col1TopH + gap;
                     cat.Width = col1W;
                     cat.Height = usableH - col1TopH - gap;
+                    placed.Add(cat);
                     break;
                 case "games":
                     cat.Left = col2X;
                     cat.Top = topY;
                     cat.Width = col2W;
                     cat.Height = col2TopH;
+                    placed.Add(cat);
                     break;
                 case "images":
                     cat.Left = col2X;
                     cat.Top = topY + col2TopH + gap;
                     cat.Width = col2W;
                     cat.Height = usableH - col2TopH - gap;
+                    placed.Add(cat);
                     break;
                 case "docs":
                     cat.Left = col3X;
                     cat.Top = topY;
                     cat.Width = col3W;
                     cat.Height = col3H1;
+                    placed.Add(cat);
                     break;
                 case "archives":
                     cat.Left = col3X;
                     cat.Top = topY + col3H1 + gap;
                     cat.Width = col3W;
                     cat.Height = col3H2;
+                    placed.Add(cat);
                     break;
-                default:
+                case "other":
                     cat.Left = col3X;
                     cat.Top = topY + col3H1 + col3H2 + gap * 2;
                     cat.Width = col3W;
                     cat.Height = usableH - col3H1 - col3H2 - gap * 2;
+                    placed.Add(cat);
+                    break;
+                default:
+                    customCategories.Add(cat);
                     break;
             }
+        }
+
+        foreach (var custom in customCategories)
+        {
+            AssignNewCategoryPosition(custom, placed);
+            placed.Add(custom);
         }
     }
 }

@@ -2,102 +2,96 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="停用整理并还原桌面"
-        Width="440"
+        Width="430"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
+        FontFamily="{StaticResource AppFontFamily}"
+        TextOptions.TextFormattingMode="Display"
         KeyDown="Window_KeyDown">
 
-    <Window.Resources>
-        <Style x:Key="DarkCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#E4E4E7"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Margin" Value="0,4"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="#18FFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1" Margin="0,0,9,0">
-                                <TextBlock x:Name="CheckMark" Text="✓" Foreground="#FFFFFF" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="#3B82F6"/>
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#3B82F6"/>
-                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
+    <Border x:Name="RootBorder"
+            Background="#D216181E"
+            BorderBrush="#24FFFFFF"
+            BorderThickness="1"
+            CornerRadius="8">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-    <Border Background="#EB14151A" BorderBrush="#2CFFFFFF" BorderThickness="1" CornerRadius="16" Margin="12">
-        <Border.Effect>
-            <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.55"/>
-        </Border.Effect>
+            <Border Grid.Row="0" Grid.RowSpan="2"
+                    BorderBrush="#22FFFFFF"
+                    BorderThickness="0,1,0,0"
+                    CornerRadius="8"
+                    IsHitTestVisible="False"/>
 
-        <StackPanel Margin="22,18,22,20">
-            <TextBlock Text="停用整理并还原全部文件到桌面" Foreground="#F4F4F5" FontSize="15" FontWeight="SemiBold"/>
-            <TextBlock x:Name="SummaryText"
-                       Text="将停用自动实时整理，并把所有已收纳文件与文件夹移回桌面。"
-                       Foreground="#A1A1AA"
-                       FontSize="12"
-                       TextWrapping="Wrap"
-                       Margin="0,6,0,14"/>
-
-            <Border Background="#0EFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,16">
-                <StackPanel>
-                    <CheckBox x:Name="RestoreIconsCheck" Content="同时恢复显示桌面系统图标（此电脑、回收站等）" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox x:Name="DisableStartupCheck" Content="同时关闭开机自动启动" Style="{StaticResource DarkCheckBox}"/>
-                    <CheckBox x:Name="ExitAfterCheck" Content="还原完成后自动退出 DeskBox" Style="{StaticResource DarkCheckBox}"/>
-                </StackPanel>
+            <Border Grid.Row="0"
+                    Background="#0AFFFFFF"
+                    BorderBrush="#16FFFFFF"
+                    BorderThickness="0,0,0,1"
+                    CornerRadius="8,8,0,0"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                    Cursor="SizeAll">
+                <Grid Margin="14,0">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Button Style="{StaticResource MacTrafficCloseButtonStyle}" Click="CancelBtn_Click" Margin="0,0,7,0"/>
+                        <Ellipse Style="{StaticResource MacTrafficYellowDotStyle}" Margin="0,0,7,0"/>
+                        <Ellipse Style="{StaticResource MacTrafficGreenDotStyle}"/>
+                    </StackPanel>
+                    <TextBlock Text="停用整理并还原桌面"
+                               Foreground="#F5F5F7"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Grid>
             </Border>
 
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="10"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+            <StackPanel Grid.Row="1" Margin="20,16,20,20">
+                <TextBlock Text="还原全部文件到桌面"
+                           Foreground="#FFFFFF"
+                           FontSize="15"
+                           FontWeight="SemiBold"/>
+                <TextBlock x:Name="SummaryText"
+                           Text="将停用自动实时整理，并把所有已收纳文件与文件夹移回桌面。"
+                           Foreground="#A1A1A6"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Margin="0,5,0,14"/>
 
-                <Button Grid.Column="0" Content="取消" Height="34" Background="#18FFFFFF" Foreground="#E4E4E7" BorderBrush="#24FFFFFF" BorderThickness="1" Cursor="Hand" Click="CancelBtn_Click">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#28FFFFFF"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+                <Border Style="{StaticResource MacGroupCardStyle}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <CheckBox x:Name="RestoreIconsCheck" Content="同时恢复显示桌面系统图标（此电脑、回收站等）" Style="{StaticResource MacToggleSwitchStyle}"/>
+                        <CheckBox x:Name="DisableStartupCheck" Content="同时关闭开机自动启动" Style="{StaticResource MacToggleSwitchStyle}"/>
+                        <CheckBox x:Name="ExitAfterCheck" Content="还原完成后自动退出 DeskBox" Style="{StaticResource MacToggleSwitchStyle}"/>
+                    </StackPanel>
+                </Border>
 
-                <Button Grid.Column="2" Content="确认停用并还原" Height="34" Background="#3B82F6" Foreground="#FFFFFF" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Click="ConfirmBtn_Click">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#2563EB"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
-            </Grid>
-        </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Content="取消"
+                            Height="34"
+                            Style="{StaticResource MacSecondaryButtonStyle}"
+                            Click="CancelBtn_Click"/>
+
+                    <Button Grid.Column="2"
+                            Content="确认停用并还原"
+                            Height="34"
+                            Style="{StaticResource MacPrimaryButtonStyle}"
+                            Click="ConfirmBtn_Click"/>
+                </Grid>
+            </StackPanel>
+        </Grid>
     </Border>
 </Window>

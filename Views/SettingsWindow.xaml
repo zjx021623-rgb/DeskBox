@@ -2,189 +2,46 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="DeskBox 设置与分类规则"
-        Width="780"
+        Width="800"
         Height="560"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
+        FontFamily="{StaticResource AppFontFamily}"
+        TextOptions.TextFormattingMode="Display"
         KeyDown="Window_KeyDown">
 
     <Window.Resources>
-        <!-- Primary Blue Button -->
-        <Style x:Key="PrimaryBtn" TargetType="Button">
-            <Setter Property="Background" Value="#3B82F6"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="16,7"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2563EB"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Secondary Glass Button -->
-        <Style x:Key="SecondaryBtn" TargetType="Button">
-            <Setter Property="Background" Value="#18FFFFFF"/>
-            <Setter Property="Foreground" Value="#E4E4E7"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="BorderBrush" Value="#24FFFFFF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#28FFFFFF"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Dark CheckBox -->
-        <Style x:Key="DarkCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#E4E4E7"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Margin" Value="0,4"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border x:Name="Box"
-                                    Width="16"
-                                    Height="16"
-                                    CornerRadius="4"
-                                    Background="#18FFFFFF"
-                                    BorderBrush="#40FFFFFF"
-                                    BorderThickness="1"
-                                    Margin="0,0,9,0">
-                                <TextBlock x:Name="CheckMark"
-                                           Text="✓"
-                                           Foreground="#FFFFFF"
-                                           FontSize="11"
-                                           FontWeight="Bold"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           Visibility="Collapsed"/>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="#3B82F6"/>
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#3B82F6"/>
-                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#60A5FA"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.45"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Dark Input Box -->
-        <Style x:Key="DarkTextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#14FFFFFF"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
-            <Setter Property="CaretBrush" Value="#60A5FA"/>
-            <Setter Property="BorderBrush" Value="#26FFFFFF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="9,5"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#60A5FA"/>
-                            </Trigger>
-                            <Trigger Property="IsReadOnly" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#0CFFFFFF"/>
-                                <Setter Property="Foreground" Value="#A1A1AA"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Dark TabItem -->
-        <Style x:Key="DarkTabItem" TargetType="TabItem">
-            <Setter Property="Foreground" Value="#A1A1AA"/>
+        <Style x:Key="MacSidebarNavStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#D1D1D6"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,2"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
+                    <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Bd"
                                 Background="Transparent"
                                 CornerRadius="8"
-                                Padding="14,7"
-                                Margin="0,0,6,0">
-                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                Padding="11,9">
+                            <ContentPresenter VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF"/>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsMouseOver" Value="True"/>
-                                    <Condition Property="IsSelected" Value="False"/>
+                                    <Condition Property="IsChecked" Value="False"/>
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="Bd" Property="Background" Value="#12FFFFFF"/>
-                                <Setter Property="Foreground" Value="#E4E4E7"/>
+                                <Setter Property="Foreground" Value="#F5F5F7"/>
                             </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -193,178 +50,206 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="#EB14151A"
-            BorderBrush="#2CFFFFFF"
+    <Border x:Name="RootBorder"
+            Background="#CC14161C"
+            BorderBrush="#24FFFFFF"
             BorderThickness="1"
-            CornerRadius="16"
-            Margin="10">
-        <Border.Effect>
-            <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.55"/>
-        </Border.Effect>
-
+            CornerRadius="8">
         <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="44"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="56"/>
-            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-            <!-- Title Bar -->
-            <Border Grid.Row="0"
-                    Background="#0BFFFFFF"
+            <!-- Top 1px inner highlight -->
+            <Border Grid.Column="0" Grid.ColumnSpan="2"
+                    BorderBrush="#22FFFFFF"
+                    BorderThickness="0,1,0,0"
+                    CornerRadius="8"
+                    IsHitTestVisible="False"
+                    Panel.ZIndex="10"/>
+
+            <!-- Left Glass Sidebar -->
+            <Border Grid.Column="0"
+                    Background="#0EFFFFFF"
                     BorderBrush="#14FFFFFF"
-                    BorderThickness="0,0,0,1"
-                    CornerRadius="16,16,0,0"
-                    MouseLeftButtonDown="Header_MouseLeftButtonDown"
-                    Cursor="SizeAll">
-                <Grid Margin="18,0,12,0">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse Width="8" Height="8" Fill="#60A5FA" Margin="0,0,8,0"/>
-                        <TextBlock Text="DeskBox · 设置与分类规则"
-                                   Foreground="#F4F4F5"
-                                   FontSize="13.5"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center"/>
+                    BorderThickness="0,0,1,0"
+                    CornerRadius="8,0,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="46"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Traffic Light + App Title (Draggable) -->
+                    <Border Grid.Row="0"
+                            Background="Transparent"
+                            MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                            Cursor="SizeAll">
+                        <Grid Margin="14,0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Button Style="{StaticResource MacTrafficCloseButtonStyle}" Click="CancelBtn_Click" Margin="0,0,7,0"/>
+                                <Button Style="{StaticResource MacTrafficMinimizeButtonStyle}" Click="MinimizeBtn_Click" Margin="0,0,7,0"/>
+                                <Ellipse Style="{StaticResource MacTrafficGreenDotStyle}"/>
+                            </StackPanel>
+                            <TextBlock Text="系统设置"
+                                       Foreground="#A1A1A6"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Navigation Items -->
+                    <StackPanel Grid.Row="1" Margin="10,4,10,0">
+                        <RadioButton x:Name="NavGeneral" GroupName="SettingsNav" Style="{StaticResource MacSidebarNavStyle}" IsChecked="True" Tag="0" Checked="SidebarNav_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="20" CornerRadius="5" Background="#636366" Margin="0,0,9,0" VerticalAlignment="Center">
+                                    <Viewbox Width="12" Height="12">
+                                        <Path Data="M12,8.5 A3.5,3.5 0 1 0 12,15.5 A3.5,3.5 0 1 0 12,8.5 Z M19.4,13.5 L21,12 L19.4,10.5 L19.8,8.3 L17.7,7.7 L17.1,5.6 L14.9,6 L13.5,4.4 L12,6 L10.5,4.4 L9.1,6 L6.9,5.6 L6.3,7.7 L4.2,8.3 L4.6,10.5 L3,12 L4.6,13.5 L4.2,15.7 L6.3,16.3 L6.9,18.4 L9.1,18 L10.5,19.6 L12,18 L13.5,19.6 L14.9,18 L17.1,18.4 L17.7,16.3 L19.8,15.7 Z"
+                                              Fill="White" Stretch="Uniform"/>
+                                    </Viewbox>
+                                </Border>
+                                <TextBlock Text="常规与忽略" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="NavCategories" GroupName="SettingsNav" Style="{StaticResource MacSidebarNavStyle}" Tag="1" Checked="SidebarNav_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="20" CornerRadius="5" Background="#0A84FF" Margin="0,0,9,0" VerticalAlignment="Center">
+                                    <Viewbox Width="12" Height="12">
+                                        <Path Data="M3,4 H9 L11,6 H21 V19 H3 Z"
+                                              Fill="White" Stretch="Uniform"/>
+                                    </Viewbox>
+                                </Border>
+                                <TextBlock Text="分类与规则" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="NavAppearance" GroupName="SettingsNav" Style="{StaticResource MacSidebarNavStyle}" Tag="2" Checked="SidebarNav_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="20" CornerRadius="5" Background="#AF52DE" Margin="0,0,9,0" VerticalAlignment="Center">
+                                    <Viewbox Width="12" Height="12">
+                                        <Path Data="M12,3 C7,3 3,6.8 3,11.5 C3,14.8 5.2,17.2 8.2,17.2 C9.5,17.2 10.2,17.9 10.2,18.9 C10.2,20 11,21 12.4,21 C17.2,21 21,16.8 21,11.8 C21,6.8 17,3 12,3 Z M7.5,11 A1.3,1.3 0 1 1 7.5,8.4 A1.3,1.3 0 1 1 7.5,11 Z M11,8 A1.3,1.3 0 1 1 11,5.4 A1.3,1.3 0 1 1 11,8 Z M15.5,10 A1.3,1.3 0 1 1 15.5,7.4 A1.3,1.3 0 1 1 15.5,10 Z"
+                                              Fill="White" Stretch="Uniform"/>
+                                    </Viewbox>
+                                </Border>
+                                <TextBlock Text="外观与排版" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="NavHotkey" GroupName="SettingsNav" Style="{StaticResource MacSidebarNavStyle}" Tag="3" Checked="SidebarNav_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="20" CornerRadius="5" Background="#30D158" Margin="0,0,9,0" VerticalAlignment="Center">
+                                    <Viewbox Width="12" Height="12">
+                                        <Path Data="F0 M2,6 H22 V18 H2 Z M5,9 H7 V11 H5 Z M9,9 H11 V11 H9 Z M13,9 H15 V11 H13 Z M17,9 H19 V11 H17 Z M7,13 H17 V15 H7 Z"
+                                              Fill="White" Stretch="Uniform"/>
+                                    </Viewbox>
+                                </Border>
+                                <TextBlock Text="快捷键" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
 
-                    <Button HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Width="28"
-                            Height="28"
-                            Background="Transparent"
-                            Foreground="#A1A1AA"
-                            BorderThickness="0"
-                            Cursor="Hand"
-                            Click="CancelBtn_Click"
-                            ToolTip="关闭 (Esc)">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
-                                    <TextBlock Text="✕" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF"/>
-                                        <Setter Property="Foreground" Value="#FFFFFF"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
+                    <TextBlock Grid.Row="2"
+                               Text="DeskBox Preferences"
+                               Foreground="#55FFFFFF"
+                               FontSize="10.5"
+                               Margin="16,0,16,14"/>
                 </Grid>
             </Border>
 
-            <!-- Main Tabs -->
-            <TabControl x:Name="MainTabControl"
-                        Grid.Row="1"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Margin="16,10,16,6">
-                <TabControl.Template>
-                    <ControlTemplate TargetType="TabControl">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <TabPanel Grid.Row="0" IsItemsHost="True" Margin="0,0,0,10"/>
-                            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent"/>
-                        </Grid>
-                    </ControlTemplate>
-                </TabControl.Template>
+            <!-- Right Content Area -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="46"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="56"/>
+                </Grid.RowDefinitions>
 
-                <!-- Tab 1: General, Appearance & Ignored Names -->
-                <TabItem Header="常规与外观设置" Style="{StaticResource DarkTabItem}">
-                    <Grid>
+                <!-- Right Header (Draggable) -->
+                <Border Grid.Row="0"
+                        Background="Transparent"
+                        BorderBrush="#12FFFFFF"
+                        BorderThickness="0,0,0,1"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                        Cursor="SizeAll">
+                    <TextBlock x:Name="PageHeaderTitle"
+                               Text="常规与忽略"
+                               Foreground="#F5F5F7"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="20,0"/>
+                </Border>
+
+                <!-- Pages Container -->
+                <Grid x:Name="PagesHost" Grid.Row="1" Margin="18,14,18,10">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PageSlideTransform" X="0"/>
+                    </Grid.RenderTransform>
+
+                    <!-- Page 0: General & Ignored Names -->
+                    <Grid x:Name="Page0" Visibility="Visible">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.1*"/>
+                            <ColumnDefinition Width="1.05*"/>
                             <ColumnDefinition Width="14"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Left: Scrollable General + Global Appearance + Actions -->
-                        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-                            <StackPanel>
-                                <Border Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <TextBlock Text="整理根目录（只读）" Foreground="#E4E4E7" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBox x:Name="RootFolderBox" Grid.Column="0" IsReadOnly="True" Style="{StaticResource DarkTextBox}"/>
-                                            <Button Grid.Column="2" Content="打开目录" Style="{StaticResource SecondaryBtn}" Click="OpenRootBtn_Click"/>
-                                        </Grid>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <TextBlock Text="整理与行为设置" Foreground="#E4E4E7" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                        <CheckBox x:Name="AutoWatchCheck" Content="自动实时整理桌面新文件" Style="{StaticResource DarkCheckBox}"/>
-                                        <CheckBox x:Name="MoveFoldersCheck" Content="自动整理桌面文件夹" Style="{StaticResource DarkCheckBox}"/>
-                                        <CheckBox x:Name="LockLayoutCheck" Content="锁定收纳框布局（防误拖拽）" Style="{StaticResource DarkCheckBox}"/>
-                                        <CheckBox x:Name="StartupCheck" Content="开机自动启动 DeskBox" Style="{StaticResource DarkCheckBox}"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <TextBlock Text="全局区块外观" Foreground="#E4E4E7" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-
-                                        <Grid Margin="0,0,0,8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="105"/>
-                                            </Grid.ColumnDefinitions>
-                                            <ItemsControl x:Name="GlobalBgSwatchesControl" Grid.Column="0" VerticalAlignment="Center">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel Orientation="Horizontal"/>
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Width="22" Height="22" Margin="0,0,6,2" Cursor="Hand" Tag="{Binding Hex}" Click="GlobalBgSwatch_Click">
-                                                            <Button.Template>
-                                                                <ControlTemplate TargetType="Button">
-                                                                    <Border CornerRadius="11" Background="{Binding Brush}" BorderBrush="{Binding RingBrush}" BorderThickness="2"/>
-                                                                </ControlTemplate>
-                                                            </Button.Template>
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                            <TextBox x:Name="GlobalBgHexBox" Grid.Column="2" Style="{StaticResource DarkTextBox}" ToolTip="支持 #RRGGBB 或 #RGB" TextChanged="GlobalBgHexBox_TextChanged"/>
-                                        </Grid>
-
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="42"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="不透明度" Foreground="#A1A1AA" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                            <Slider x:Name="GlobalOpacitySlider" Grid.Column="1" Minimum="0.25" Maximum="0.98" SmallChange="0.01" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="GlobalOpacitySlider_ValueChanged"/>
-                                            <TextBlock x:Name="GlobalOpacityText" Grid.Column="2" Text="78%" Foreground="#E4E4E7" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                        <StackPanel Grid.Column="0">
+                            <Border Style="{StaticResource MacGroupCardStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="整理根目录（只读）" Foreground="#F5F5F7" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                     <Grid>
-                                        <Button HorizontalAlignment="Left" Content="还原全部文件到桌面..." Style="{StaticResource SecondaryBtn}" Click="RestoreAllBtn_Click"/>
-                                        <Button HorizontalAlignment="Right" Content="刷新图标缓存" Style="{StaticResource SecondaryBtn}" Click="RefreshIconsBtn_Click"/>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="RootFolderBox" Grid.Column="0" IsReadOnly="True" Style="{StaticResource MacTextBoxStyle}"/>
+                                        <Button Grid.Column="2" Content="打开目录" Style="{StaticResource MacSecondaryButtonStyle}" Click="OpenRootBtn_Click"/>
                                     </Grid>
-                                </Border>
-                            </StackPanel>
-                        </ScrollViewer>
+                                </StackPanel>
+                            </Border>
 
-                        <!-- Right: Ignored Names -->
-                        <Border Grid.Column="2" Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                            <Border Style="{StaticResource MacGroupCardStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="整理与行为设置" Foreground="#F5F5F7" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="自动实时整理桌面新文件" Foreground="#E5E5EA" FontSize="12.5" VerticalAlignment="Center"/>
+                                        <CheckBox x:Name="AutoWatchCheck" Grid.Column="1" Style="{StaticResource MacToggleSwitchStyle}" Margin="0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Style="{StaticResource MacRowDividerStyle}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="自动整理桌面文件夹" Foreground="#E5E5EA" FontSize="12.5" VerticalAlignment="Center"/>
+                                        <CheckBox x:Name="MoveFoldersCheck" Grid.Column="1" Style="{StaticResource MacToggleSwitchStyle}" Margin="0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Style="{StaticResource MacRowDividerStyle}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="锁定收纳框布局（防误拖拽）" Foreground="#E5E5EA" FontSize="12.5" VerticalAlignment="Center"/>
+                                        <CheckBox x:Name="LockLayoutCheck" Grid.Column="1" Style="{StaticResource MacToggleSwitchStyle}" Margin="0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Style="{StaticResource MacRowDividerStyle}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="开机自动启动 DeskBox" Foreground="#E5E5EA" FontSize="12.5" VerticalAlignment="Center"/>
+                                        <CheckBox x:Name="StartupCheck" Grid.Column="1" Style="{StaticResource MacToggleSwitchStyle}" Margin="0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource MacGroupCardStyle}">
+                                <Grid>
+                                    <Button HorizontalAlignment="Left" Content="还原全部文件到桌面..." Style="{StaticResource MacSecondaryButtonStyle}" Click="RestoreAllBtn_Click"/>
+                                    <Button HorizontalAlignment="Right" Content="刷新图标缓存" Style="{StaticResource MacSecondaryButtonStyle}" Click="RefreshIconsBtn_Click"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <Border Grid.Column="2" Style="{StaticResource MacGroupCardStyle}">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -373,17 +258,17 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Text="忽略名单（不自动整理的文件名）" Foreground="#E4E4E7" FontSize="12.5" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="0" Text="忽略名单（不自动整理的文件名）" Foreground="#F5F5F7" FontSize="12.5" FontWeight="SemiBold"/>
                                 <TextBlock Grid.Row="1"
                                            Text="注：DeskBox.lnk 与 DeskBox.exe 始终受系统保护。"
-                                           Foreground="#8E8E98"
+                                           Foreground="#A1A1A6"
                                            FontSize="11"
                                            Margin="0,3,0,8"/>
 
                                 <ListBox x:Name="IgnoredListBox"
                                          Grid.Row="2"
                                          Background="#10FFFFFF"
-                                         Foreground="#E4E4E7"
+                                         Foreground="#F5F5F7"
                                          BorderBrush="#1EFFFFFF"
                                          BorderThickness="1"
                                          Padding="4"
@@ -391,17 +276,17 @@
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
                                             <Setter Property="Padding" Value="8,5"/>
-                                            <Setter Property="Foreground" Value="#E4E4E7"/>
+                                            <Setter Property="Foreground" Value="#F5F5F7"/>
                                             <Setter Property="Background" Value="Transparent"/>
                                             <Setter Property="Template">
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="ListBoxItem">
-                                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
                                                             <ContentPresenter/>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsSelected" Value="True">
-                                                                <Setter TargetName="Bd" Property="Background" Value="#333B82F6"/>
+                                                                <Setter TargetName="Bd" Property="Background" Value="#380A84FF"/>
                                                             </Trigger>
                                                             <MultiTrigger>
                                                                 <MultiTrigger.Conditions>
@@ -425,30 +310,27 @@
                                             <ColumnDefinition Width="8"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="NewIgnoredBox" Grid.Column="0" Style="{StaticResource DarkTextBox}" ToolTip="输入文件名，如 工作备忘.txt"/>
-                                        <Button Grid.Column="2" Content="添加" Style="{StaticResource SecondaryBtn}" Click="AddIgnoredBtn_Click"/>
+                                        <TextBox x:Name="NewIgnoredBox" Grid.Column="0" Style="{StaticResource MacTextBoxStyle}" ToolTip="输入文件名，如 工作备忘.txt"/>
+                                        <Button Grid.Column="2" Content="添加" Style="{StaticResource MacSecondaryButtonStyle}" Click="AddIgnoredBtn_Click"/>
                                     </Grid>
                                     <Grid>
-                                        <Button HorizontalAlignment="Left" Content="移除选中项" Style="{StaticResource SecondaryBtn}" Click="RemoveIgnoredBtn_Click"/>
-                                        <Button HorizontalAlignment="Right" Content="恢复默认名单" Style="{StaticResource SecondaryBtn}" Click="ResetIgnoredBtn_Click"/>
+                                        <Button HorizontalAlignment="Left" Content="移除选中项" Style="{StaticResource MacSecondaryButtonStyle}" Click="RemoveIgnoredBtn_Click"/>
+                                        <Button HorizontalAlignment="Right" Content="恢复默认名单" Style="{StaticResource MacSecondaryButtonStyle}" Click="ResetIgnoredBtn_Click"/>
                                     </Grid>
                                 </StackPanel>
                             </Grid>
                         </Border>
                     </Grid>
-                </TabItem>
 
-                <!-- Tab 2: Categories & Rules -->
-                <TabItem Header="分类与规则" Style="{StaticResource DarkTabItem}">
-                    <Grid>
+                    <!-- Page 1: Categories & Rules -->
+                    <Grid x:Name="Page1" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="225"/>
+                            <ColumnDefinition Width="205"/>
                             <ColumnDefinition Width="14"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Left: Category List & Order/Add/Delete -->
-                        <Border Grid.Column="0" Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="10">
+                        <Border Grid.Column="0" Style="{StaticResource MacGroupCardStyle}" Padding="10">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -456,7 +338,7 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Text="匹配优先级（自上而下）" Foreground="#A1A1AA" FontSize="11.5" Margin="2,0,0,8"/>
+                                <TextBlock Grid.Row="0" Text="匹配优先级（自上而下）" Foreground="#A1A1A6" FontSize="11.5" Margin="2,0,0,8"/>
 
                                 <ListBox x:Name="CategoryListBox"
                                          Grid.Row="1"
@@ -475,7 +357,7 @@
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsSelected" Value="True">
-                                                                <Setter TargetName="Bd" Property="Background" Value="#2A3B82F6"/>
+                                                                <Setter TargetName="Bd" Property="Background" Value="#380A84FF"/>
                                                             </Trigger>
                                                             <MultiTrigger>
                                                                 <MultiTrigger.Conditions>
@@ -499,8 +381,8 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#F4F4F5" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding RoleBadge}" Foreground="#71717A" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#F5F5F7" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding RoleBadge}" Foreground="#8E8E93" FontSize="10.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
@@ -516,42 +398,116 @@
                                         <ColumnDefinition Width="4"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <Button Grid.Column="0" Content="+ 新建" Style="{StaticResource SecondaryBtn}" Padding="8,5" Click="AddCategoryBtn_Click"/>
-                                    <Button Grid.Column="2" Content="↑" Style="{StaticResource SecondaryBtn}" Padding="9,5" ToolTip="上移优先级" Click="MoveUpCategoryBtn_Click"/>
-                                    <Button Grid.Column="4" Content="↓" Style="{StaticResource SecondaryBtn}" Padding="9,5" ToolTip="下移优先级" Click="MoveDownCategoryBtn_Click"/>
-                                    <Button x:Name="DeleteCategoryBtn" Grid.Column="6" Content="删除" Style="{StaticResource SecondaryBtn}" Padding="8,5" Click="DeleteCategoryBtn_Click"/>
+                                    <Button Grid.Column="0" Content="+ 新建" Style="{StaticResource MacSecondaryButtonStyle}" Padding="6,5" Click="AddCategoryBtn_Click"/>
+                                    <Button Grid.Column="2" Content="↑" Style="{StaticResource MacSecondaryButtonStyle}" Padding="8,5" ToolTip="上移优先级" Click="MoveUpCategoryBtn_Click"/>
+                                    <Button Grid.Column="4" Content="↓" Style="{StaticResource MacSecondaryButtonStyle}" Padding="8,5" ToolTip="下移优先级" Click="MoveDownCategoryBtn_Click"/>
+                                    <Button x:Name="DeleteCategoryBtn" Grid.Column="6" Content="删除" Style="{StaticResource MacSecondaryButtonStyle}" Padding="6,5" Click="DeleteCategoryBtn_Click"/>
                                 </Grid>
                             </Grid>
                         </Border>
 
-                        <!-- Right: Selected Category Rule & Appearance Editor -->
-                        <Border Grid.Column="2" Background="#0CFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,12">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-                                <StackPanel x:Name="CategoryEditorPanel">
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="12"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="分类显示名称 *" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,4"/>
-                                            <TextBox x:Name="CatNameBox" Style="{StaticResource DarkTextBox}" TextChanged="CatNameBox_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" MinWidth="130">
-                                            <TextBlock Text="磁盘目录名（不可改）" Foreground="#8E8E98" FontSize="12" Margin="0,0,0,4"/>
-                                            <TextBox x:Name="CatFolderBox" Style="{StaticResource DarkTextBox}" IsReadOnly="True"/>
-                                        </StackPanel>
-                                    </Grid>
+                        <Border Grid.Column="2" Style="{StaticResource MacGroupCardStyle}" Padding="16,14">
+                            <StackPanel x:Name="CategoryEditorPanel">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="分类显示名称 *" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="CatNameBox" Style="{StaticResource MacTextBoxStyle}" TextChanged="CatNameBox_TextChanged"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" MinWidth="135">
+                                        <TextBlock Text="磁盘目录名（不可改）" Foreground="#A1A1A6" FontSize="12" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="CatFolderBox" Style="{StaticResource MacTextBoxStyle}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                </Grid>
 
-                                    <TextBlock Text="强调色" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,4"/>
-                                    <Grid Margin="0,0,0,10">
+                                <TextBlock Text="强调色" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,5"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="100"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ItemsControl x:Name="ColorSwatchesControl" Grid.Column="0" VerticalAlignment="Center">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Width="21" Height="21" Margin="0,0,5,2" Cursor="Hand" Tag="{Binding Hex}" Click="ColorSwatch_Click">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border CornerRadius="10.5" Background="{Binding Brush}" BorderBrush="{Binding RingBrush}" BorderThickness="2"/>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBox x:Name="CatAccentHexBox" Grid.Column="2" Style="{StaticResource MacTextBoxStyle}" ToolTip="支持 #RRGGBB" TextChanged="CatAccentHexBox_TextChanged"/>
+                                </Grid>
+
+                                <TextBlock Text="匹配文件后缀（逗号或空格分隔，如：pdf, *.DOCX, .txt）" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CatExtensionsBox"
+                                         Style="{StaticResource MacTextBoxStyle}"
+                                         Height="66"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         Margin="0,0,0,10"
+                                         LostFocus="CatExtensionsBox_LostFocus"/>
+
+                                <TextBlock Text="匹配关键词（文件名包含即命中，逗号或换行分隔）" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="CatKeywordsBox"
+                                         Style="{StaticResource MacTextBoxStyle}"
+                                         Height="66"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         LostFocus="CatKeywordsBox_LostFocus"/>
+
+                                <TextBlock x:Name="SpecialCategoryHint"
+                                           Text=""
+                                           Foreground="#A1A1A6"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Margin="0,12,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Page 2: Appearance & Layout (Live Preview) -->
+                    <Grid x:Name="Page2" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <Border Style="{StaticResource MacGroupCardStyle}" Padding="16,14" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="全局默认区块外观（实时预览）" Foreground="#F5F5F7" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                    <TextBlock Text="调整颜色或透明度时，桌面收纳框将实时联动预览；取消将自动恢复。" Foreground="#A1A1A6" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                                    <TextBlock Text="一键材质预设" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,6"/>
+                                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <Button Content="深空灰磨砂" Style="{StaticResource MacSecondaryButtonStyle}" Padding="10,5" Margin="0,0,6,4" Tag="#12141A|0.48" Click="GlobalPresetBtn_Click"/>
+                                        <Button Content="冰晶浅白磨砂" Style="{StaticResource MacSecondaryButtonStyle}" Padding="10,5" Margin="0,0,6,4" Tag="#F4F6FA|0.56" Click="GlobalPresetBtn_Click"/>
+                                        <Button Content="午夜蓝玻璃" Style="{StaticResource MacSecondaryButtonStyle}" Padding="10,5" Margin="0,0,0,4" Tag="#0E1729|0.46" Click="GlobalPresetBtn_Click"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="全局底色（预设或 #RRGGBB）" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,6"/>
+                                    <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="105"/>
+                                            <ColumnDefinition Width="96"/>
                                         </Grid.ColumnDefinitions>
-                                        <ItemsControl x:Name="ColorSwatchesControl" Grid.Column="0" VerticalAlignment="Center">
+                                        <ItemsControl x:Name="GlobalBgSwatchesControl" Grid.Column="0" VerticalAlignment="Center">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
                                                     <WrapPanel Orientation="Horizontal"/>
@@ -559,7 +515,7 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Button Width="22" Height="22" Margin="0,0,6,2" Cursor="Hand" Tag="{Binding Hex}" Click="ColorSwatch_Click">
+                                                    <Button Width="22" Height="22" Margin="0,0,6,4" Cursor="Hand" Tag="{Binding Hex}" Click="GlobalBgSwatch_Click">
                                                         <Button.Template>
                                                             <ControlTemplate TargetType="Button">
                                                                 <Border CornerRadius="11" Background="{Binding Brush}" BorderBrush="{Binding RingBrush}" BorderThickness="2"/>
@@ -569,126 +525,214 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <TextBox x:Name="CatAccentHexBox" Grid.Column="2" Style="{StaticResource DarkTextBox}" ToolTip="支持 #RRGGBB" TextChanged="CatAccentHexBox_TextChanged"/>
+                                        <TextBox x:Name="GlobalBgHexBox" Grid.Column="2" Style="{StaticResource MacTextBoxStyle}" VerticalAlignment="Center" TextChanged="GlobalBgHexBox_TextChanged"/>
                                     </Grid>
 
-                                    <!-- Per-Category Box Background & Opacity -->
-                                    <Border Background="#0AFFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,10">
-                                        <StackPanel>
-                                            <Grid Margin="0,0,0,4">
-                                                <TextBlock Text="区块底色与透明度" Foreground="#D4D4D8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                <CheckBox x:Name="CatFollowGlobalCheck"
-                                                          HorizontalAlignment="Right"
-                                                          Content="跟随全局"
-                                                          Style="{StaticResource DarkCheckBox}"
-                                                          Margin="0"
-                                                          Checked="CatFollowGlobalCheck_Changed"
-                                                          Unchecked="CatFollowGlobalCheck_Changed"/>
-                                            </Grid>
-
-                                            <StackPanel x:Name="CatAppearancePanel">
-                                                <Grid Margin="0,4,0,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="8"/>
-                                                        <ColumnDefinition Width="105"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <ItemsControl x:Name="CatBgSwatchesControl" Grid.Column="0" VerticalAlignment="Center">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <WrapPanel Orientation="Horizontal"/>
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <Button Width="20" Height="20" Margin="0,0,6,2" Cursor="Hand" Tag="{Binding Hex}" Click="CatBgSwatch_Click">
-                                                                    <Button.Template>
-                                                                        <ControlTemplate TargetType="Button">
-                                                                            <Border CornerRadius="10" Background="{Binding Brush}" BorderBrush="{Binding RingBrush}" BorderThickness="2"/>
-                                                                        </ControlTemplate>
-                                                                    </Button.Template>
-                                                                </Button>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                    <TextBox x:Name="CatBgHexBox" Grid.Column="2" Style="{StaticResource DarkTextBox}" ToolTip="支持 #RRGGBB" TextChanged="CatBgHexBox_TextChanged"/>
-                                                </Grid>
-
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="42"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="不透明度" Foreground="#A1A1AA" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                    <Slider x:Name="CatOpacitySlider" Grid.Column="1" Minimum="0.25" Maximum="0.98" SmallChange="0.01" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="CatOpacitySlider_ValueChanged"/>
-                                                    <TextBlock x:Name="CatOpacityText" Grid.Column="2" Text="78%" Foreground="#E4E4E7" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                                </Grid>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <TextBlock Text="匹配文件后缀（逗号或空格分隔，如：pdf, *.DOCX, .txt）" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="CatExtensionsBox"
-                                             Style="{StaticResource DarkTextBox}"
-                                             Height="52"
-                                             TextWrapping="Wrap"
-                                             AcceptsReturn="True"
-                                             Margin="0,0,0,8"
-                                             LostFocus="CatExtensionsBox_LostFocus"/>
-
-                                    <TextBlock Text="匹配关键词（文件名包含即命中，逗号或换行分隔）" Foreground="#D4D4D8" FontSize="12" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="CatKeywordsBox"
-                                             Style="{StaticResource DarkTextBox}"
-                                             Height="52"
-                                             TextWrapping="Wrap"
-                                             AcceptsReturn="True"
-                                             LostFocus="CatKeywordsBox_LostFocus"/>
-
-                                    <TextBlock x:Name="SpecialCategoryHint"
-                                               Text=""
-                                               Foreground="#8E8E98"
-                                               FontSize="11"
-                                               TextWrapping="Wrap"
-                                               Margin="0,8,0,0"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="46"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="全局不透明度" Foreground="#D1D1D6" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <Slider x:Name="GlobalOpacitySlider" Grid.Column="1" Style="{StaticResource MacSliderStyle}" Minimum="0.25" Maximum="0.98" SmallChange="0.01" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="GlobalOpacitySlider_ValueChanged"/>
+                                        <TextBlock x:Name="GlobalOpacityText" Grid.Column="2" Text="78%" Foreground="#0A84FF" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
                                 </StackPanel>
-                            </ScrollViewer>
+                            </Border>
+
+                            <Border Style="{StaticResource MacGroupCardStyle}" Padding="16,14">
+                                <StackPanel>
+                                    <TextBlock Text="屏幕排版" Foreground="#F5F5F7" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                    <TextBlock Text="当更换显示器、调整分辨率或框体位置散乱时，可一键预览自动对齐重排。" Foreground="#A1A1A6" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                    <Button Content="按当前屏幕重排全部框体（预览）" Style="{StaticResource MacSecondaryButtonStyle}" HorizontalAlignment="Left" Click="PreviewRelayoutBtn_Click"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <Border Grid.Column="2" Style="{StaticResource MacGroupCardStyle}" Padding="16,14">
+                            <StackPanel>
+                                <TextBlock Text="单区块独立外观覆盖（实时预览）" Foreground="#F5F5F7" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBlock Text="可为特定收纳框单独指定背景颜色与透明度，其余区块仍跟随全局。" Foreground="#A1A1A6" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                                <TextBlock Text="选择要设置的分类区块" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,6"/>
+                                <ComboBox x:Name="AppearanceCategoryCombo"
+                                          Style="{StaticResource MacComboBoxStyle}"
+                                          DisplayMemberPath="Name"
+                                          Margin="0,0,0,8"
+                                          SelectionChanged="AppearanceCategoryCombo_SelectionChanged"/>
+
+                                <TextBlock x:Name="CatAppearanceNewHint"
+                                           Text="提示：新建分类点击「应用」后即可在桌面生成预览。"
+                                           Foreground="#FBBF24"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,8"
+                                           Visibility="Collapsed"/>
+
+                                <Border Style="{StaticResource MacRowDividerStyle}"/>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="该区块跟随全局外观" Foreground="#E5E5EA" FontSize="12.5" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="CatFollowGlobalCheck"
+                                              Grid.Column="1"
+                                              Style="{StaticResource MacToggleSwitchStyle}"
+                                              Margin="0"
+                                              VerticalAlignment="Center"
+                                              Checked="CatFollowGlobalCheck_Changed"
+                                              Unchecked="CatFollowGlobalCheck_Changed"/>
+                                </Grid>
+
+                                <StackPanel x:Name="CatAppearancePanel">
+                                    <TextBlock Text="独立底色（预设或 #RRGGBB）" Foreground="#D1D1D6" FontSize="12" Margin="0,0,0,6"/>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="96"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ItemsControl x:Name="CatBgSwatchesControl" Grid.Column="0" VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Width="22" Height="22" Margin="0,0,6,4" Cursor="Hand" Tag="{Binding Hex}" Click="CatBgSwatch_Click">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border CornerRadius="11" Background="{Binding Brush}" BorderBrush="{Binding RingBrush}" BorderThickness="2"/>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBox x:Name="CatBgHexBox" Grid.Column="2" Style="{StaticResource MacTextBoxStyle}" VerticalAlignment="Center" TextChanged="CatBgHexBox_TextChanged"/>
+                                    </Grid>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="46"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="独立不透明度" Foreground="#D1D1D6" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <Slider x:Name="CatOpacitySlider" Grid.Column="1" Style="{StaticResource MacSliderStyle}" Minimum="0.25" Maximum="0.98" SmallChange="0.01" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="CatOpacitySlider_ValueChanged"/>
+                                        <TextBlock x:Name="CatOpacityText" Grid.Column="2" Text="78%" Foreground="#0A84FF" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
                         </Border>
                     </Grid>
-                </TabItem>
-            </TabControl>
 
-            <!-- Footer -->
-            <Border Grid.Row="2"
-                    Background="#08FFFFFF"
-                    BorderBrush="#14FFFFFF"
-                    BorderThickness="0,1,0,0"
-                    CornerRadius="0,0,16,16"
-                    Padding="18,0">
-                <Grid>
-                    <Button HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Content="打开 config.json"
-                            Style="{StaticResource SecondaryBtn}"
-                            Click="OpenConfigBtn_Click"/>
+                    <!-- Page 3: Global Hotkey -->
+                    <Grid x:Name="Page3" Visibility="Collapsed">
+                        <Border Style="{StaticResource MacGroupCardStyle}" Padding="20,18" VerticalAlignment="Top">
+                            <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+                                <TextBlock Text="全局显隐快捷键" Foreground="#F5F5F7" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBlock Text="随时一键显示或隐藏所有桌面收纳框。若与 PUBG 等游戏中的 Alt + Space 冲突，可修改为其他组合键或关闭。"
+                                           Foreground="#A1A1A6"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,16"/>
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <CheckBox x:Name="OrganizeAfterSaveCheck"
-                                  Content="保存后立即按新规则整理桌面"
-                                  Style="{StaticResource DarkCheckBox}"
-                                  Margin="0,0,14,0"
-                                  VerticalAlignment="Center"/>
-                        <Button Content="取消"
-                                Style="{StaticResource SecondaryBtn}"
-                                Margin="0,0,10,0"
-                                Width="80"
-                                Click="CancelBtn_Click"/>
-                        <Button Content="保存并应用"
-                                Style="{StaticResource PrimaryBtn}"
-                                Click="SaveBtn_Click"/>
-                    </StackPanel>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="启用全局显隐快捷键" Foreground="#E5E5EA" FontSize="12.5" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="EnableHotkeyCheck"
+                                              Grid.Column="1"
+                                              Style="{StaticResource MacToggleSwitchStyle}"
+                                              Margin="0"
+                                              VerticalAlignment="Center"
+                                              Checked="EnableHotkeyCheck_Changed"
+                                              Unchecked="EnableHotkeyCheck_Changed"/>
+                                </Grid>
+
+                                <Border Style="{StaticResource MacRowDividerStyle}" Margin="0,8,0,12"/>
+
+                                <TextBlock Text="点击下方录制框后，直接按下目标组合键（需包含 Ctrl / Alt / Shift / Win）："
+                                           Foreground="#D1D1D6"
+                                           FontSize="12"
+                                           Margin="0,0,0,8"/>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="260"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBox x:Name="HotkeyRecorderBox"
+                                             Grid.Column="0"
+                                             IsReadOnly="True"
+                                             Style="{StaticResource MacTextBoxStyle}"
+                                             FontSize="13.5"
+                                             FontWeight="SemiBold"
+                                             HorizontalContentAlignment="Center"
+                                             Padding="12,8"
+                                             Cursor="Hand"
+                                             GotFocus="HotkeyRecorderBox_GotFocus"
+                                             LostFocus="HotkeyRecorderBox_LostFocus"
+                                             PreviewKeyDown="HotkeyRecorderBox_PreviewKeyDown"/>
+
+                                    <Button x:Name="ResetHotkeyBtn"
+                                            Grid.Column="2"
+                                            Content="恢复默认 (Alt + Space)"
+                                            Style="{StaticResource MacSecondaryButtonStyle}"
+                                            Click="ResetHotkeyBtn_Click"/>
+                                </Grid>
+
+                                <TextBlock x:Name="HotkeyHintText"
+                                           Text="提示：推荐 Ctrl + Alt 或 Ctrl + Shift 组合，部分 Win 组合键会被系统保留拦截；若快捷键已被其他软件占用，将自动保留原有效热键。"
+                                           Foreground="#A1A1A6"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Grid>
-            </Border>
+
+                <!-- Footer -->
+                <Border Grid.Row="2"
+                        Background="#06FFFFFF"
+                        BorderBrush="#12FFFFFF"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,8,0"
+                        Padding="18,0">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Button Content="打开 config.json"
+                                    Style="{StaticResource MacSecondaryButtonStyle}"
+                                    Margin="0,0,14,0"
+                                    Click="OpenConfigBtn_Click"/>
+                            <CheckBox x:Name="OrganizeAfterSaveCheck"
+                                      Content="保存后立即整理桌面"
+                                      Style="{StaticResource MacToggleSwitchStyle}"
+                                      Margin="0"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Content="取消"
+                                    Style="{StaticResource MacSecondaryButtonStyle}"
+                                    Margin="0,0,8,0"
+                                    Width="74"
+                                    Click="CancelBtn_Click"/>
+                            <Button Content="应用"
+                                    Style="{StaticResource MacSecondaryButtonStyle}"
+                                    Margin="0,0,8,0"
+                                    Width="74"
+                                    Click="ApplyBtn_Click"/>
+                            <Button Content="确定"
+                                    Style="{StaticResource MacPrimaryButtonStyle}"
+                                    Width="74"
+                                    Click="OkBtn_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
     </Border>
 </Window>

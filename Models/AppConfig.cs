@@ -32,7 +32,10 @@ public class AppConfig
     public bool LockLayout { get; set; } = false;
     public bool HasCompletedOnboarding { get; set; } = false;
     public string BoxBackgroundColor { get; set; } = "#14151A";
-    public double BoxOpacity { get; set; } = 0.78;
+    public double BoxOpacity { get; set; } = 0.48;
+    public bool EnableHotkey { get; set; } = true;
+    public uint HotkeyModifiers { get; set; } = 0x0001; // MOD_ALT
+    public uint HotkeyKey { get; set; } = 0x20;       // VK_SPACE
     public List<string> IgnoredNames { get; set; } = new() { "desktop.ini", "Thumbs.db", "DeskBox.lnk", "DeskBox.exe" };
     public List<CategoryConfig> Categories { get; set; } = new();
 }

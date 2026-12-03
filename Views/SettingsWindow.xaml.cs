@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using DeskBox.Models;
 using DeskBox.Services;
 
@@ -16,16 +17,43 @@ public sealed class CategoryEditItem : INotifyPropertyChanged
 {
     private string _name = string.Empty;
     private string _accentColor = "#60A5FA";
+    private bool _isNew;
+    private string _folderName = string.Empty;
 
     public string Id { get; init; } = string.Empty;
-    public bool IsNew { get; init; }
-    public string FolderName { get; init; } = string.Empty;
     public bool IsFallback { get; init; }
     public bool IsFolderCategory { get; init; }
     public List<string> Extensions { get; set; } = new();
     public List<string> Keywords { get; set; } = new();
     public string? BackgroundColor { get; set; }
     public double? BackgroundOpacity { get; set; }
+
+    public bool IsNew
+    {
+        get => _isNew;
+        set
+        {
+            if (_isNew != value)
+            {
+                _isNew = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsNew)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RoleBadge)));
+            }
+        }
+    }
+
+    public string FolderName
+    {
+        get => _folderName;
+        set
+        {
+            if (_folderName != value)
+            {
+                _folderName = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FolderName)));
+            }
+        }
+    }
 
     public string Name
     {
@@ -69,9 +97,22 @@ public sealed class SettingsSavePayload
     public bool StartupEnabled { get; init; }
     public string BoxBackgroundColor { get; init; } = "#14151A";
     public double BoxOpacity { get; init; } = 0.78;
+    public bool EnableHotkey { get; init; } = true;
+    public uint HotkeyModifiers { get; init; } = HotkeyHelper.DefaultModifiers;
+    public uint HotkeyKey { get; init; } = HotkeyHelper.DefaultKey;
     public bool OrganizeAfterSave { get; init; }
+    public bool RelayoutPreviewed { get; init; }
     public List<string> IgnoredNames { get; init; } = new();
     public List<CategoryEditItem> Categories { get; init; } = new();
+}
+
+public sealed class SettingsApplyResult
+{
+    public bool HotkeyReverted { get; init; }
+    public bool EffectiveEnableHotkey { get; init; }
+    public uint EffectiveModifiers { get; init; }
+    public uint EffectiveKey { get; init; }
+    public Dictionary<string, string> CategoryFolders { get; init; } = new(StringComparer.Ordinal);
 }
 
 public sealed class ColorSwatchItem
@@ -97,26 +138,44 @@ public partial class SettingsWindow : Window
 
     private readonly ObservableCollection<string> _ignoredNames = new();
     private readonly ObservableCollection<CategoryEditItem> _categories = new();
-    private readonly Action<SettingsSavePayload> _onSave;
+    private readonly Func<SettingsSavePayload, SettingsApplyResult> _onApply;
+    private readonly Action<string, double, Dictionary<string, (string? BgColor, double? Opacity)>> _onPreviewAppearance;
+    private readonly Action _onPreviewRelayout;
+    private readonly Action _onRevertPreview;
+    private readonly Action<bool> _onHotkeyCaptureStateChanged;
     private readonly Action _onOpenRoot;
     private readonly Action _onOpenConfig;
     private readonly Action _onRestoreAll;
     private readonly Action _onRefreshIcons;
+
     private string _globalBgColor;
     private double _globalOpacity;
+    private uint _hotkeyModifiers;
+    private uint _hotkeyKey;
+    private bool _relayoutPreviewed;
     private bool _isUpdatingEditor;
+    private bool _hasPendingPreview;
+    private bool _closingConfirmed;
 
     public SettingsWindow(
         AppConfig snapshotConfig,
         bool startupEnabled,
-        Action<SettingsSavePayload> onSave,
+        Func<SettingsSavePayload, SettingsApplyResult> onApply,
+        Action<string, double, Dictionary<string, (string? BgColor, double? Opacity)>> onPreviewAppearance,
+        Action onPreviewRelayout,
+        Action onRevertPreview,
+        Action<bool> onHotkeyCaptureStateChanged,
         Action onOpenRoot,
         Action onOpenConfig,
         Action onRestoreAll,
         Action onRefreshIcons)
     {
         InitializeComponent();
-        _onSave = onSave;
+        _onApply = onApply;
+        _onPreviewAppearance = onPreviewAppearance;
+        _onPreviewRelayout = onPreviewRelayout;
+        _onRevertPreview = onRevertPreview;
+        _onHotkeyCaptureStateChanged = onHotkeyCaptureStateChanged;
         _onOpenRoot = onOpenRoot;
         _onOpenConfig = onOpenConfig;
         _onRestoreAll = onRestoreAll;
@@ -130,12 +189,17 @@ public partial class SettingsWindow : Window
 
         _globalBgColor = ConfigService.NormalizeHexColor(snapshotConfig.BoxBackgroundColor, "#14151A") ?? "#14151A";
         _globalOpacity = ConfigService.ClampBoxOpacity(snapshotConfig.BoxOpacity);
+        _hotkeyModifiers = snapshotConfig.HotkeyModifiers != 0 ? snapshotConfig.HotkeyModifiers : HotkeyHelper.DefaultModifiers;
+        _hotkeyKey = snapshotConfig.HotkeyKey != 0 ? snapshotConfig.HotkeyKey : HotkeyHelper.DefaultKey;
 
         _isUpdatingEditor = true;
         GlobalBgHexBox.Text = _globalBgColor;
         GlobalOpacitySlider.Value = _globalOpacity;
         GlobalOpacityText.Text = $"{Math.Round(_globalOpacity * 100)}%";
         RefreshSwatchList(GlobalBgSwatchesControl, BgSwatchColors, _globalBgColor);
+
+        EnableHotkeyCheck.IsChecked = snapshotConfig.EnableHotkey;
+        UpdateHotkeyUiState();
         _isUpdatingEditor = false;
 
         foreach (var name in snapshotConfig.IgnoredNames)
@@ -161,8 +225,56 @@ public partial class SettingsWindow : Window
         }
 
         CategoryListBox.ItemsSource = _categories;
+        AppearanceCategoryCombo.ItemsSource = _categories;
         if (_categories.Count > 0)
+        {
             CategoryListBox.SelectedIndex = 0;
+            AppearanceCategoryCombo.SelectedIndex = 0;
+        }
+
+        GlassEffectHelper.AttachGlass(this);
+        Loaded += (_, _) => GlassEffectHelper.PlayPopupEnterAnimation(RootBorder);
+    }
+
+    private void SidebarNav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (Page0 == null || sender is not RadioButton rb || rb.Tag is not string tagStr)
+            return;
+        if (int.TryParse(tagStr, out int index))
+            SwitchPage(index);
+    }
+
+    private void SwitchPage(int index)
+    {
+        Page0.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Page1.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
+        Page2.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
+        Page3.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+
+        PageHeaderTitle.Text = index switch
+        {
+            0 => "常规与忽略",
+            1 => "分类与规则",
+            2 => "外观与排版",
+            3 => "快捷键",
+            _ => "设置"
+        };
+
+        var nav = index switch
+        {
+            0 => NavGeneral,
+            1 => NavCategories,
+            2 => NavAppearance,
+            3 => NavHotkey,
+            _ => NavGeneral
+        };
+        if (nav.IsChecked != true)
+            nav.IsChecked = true;
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(160);
+        PagesHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1.0, duration) { EasingFunction = ease });
+        PageSlideTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(12, 0, duration) { EasingFunction = ease });
     }
 
     public static Brush ParseBrushOrDefault(string? hex)
@@ -193,9 +305,12 @@ public partial class SettingsWindow : Window
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (HotkeyRecorderBox.IsFocused)
+            return;
+
         if (e.Key == Key.Escape)
         {
-            Close();
+            CancelAndClose();
             e.Handled = true;
         }
     }
@@ -204,9 +319,45 @@ public partial class SettingsWindow : Window
 
     private void OpenConfigBtn_Click(object sender, RoutedEventArgs e) => _onOpenConfig();
 
+    private void MinimizeBtn_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
     private void RestoreAllBtn_Click(object sender, RoutedEventArgs e) => _onRestoreAll();
 
     private void RefreshIconsBtn_Click(object sender, RoutedEventArgs e) => _onRefreshIcons();
+
+    private void GlobalPresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tag)
+            return;
+        var parts = tag.Split('|');
+        if (parts.Length != 2 || !double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double presetOpacity))
+            return;
+
+        string presetHex = parts[0];
+        double clampedOpacity = ConfigService.ClampBoxOpacity(presetOpacity);
+
+        _globalBgColor = presetHex;
+        _globalOpacity = clampedOpacity;
+
+        _isUpdatingEditor = true;
+        GlobalBgHexBox.Text = presetHex;
+        GlobalOpacitySlider.Value = clampedOpacity;
+        GlobalOpacityText.Text = $"{Math.Round(clampedOpacity * 100)}%";
+        RefreshSwatchList(GlobalBgSwatchesControl, BgSwatchColors, presetHex);
+        _isUpdatingEditor = false;
+
+        TriggerLiveAppearancePreview();
+    }
+
+    private void TriggerLiveAppearancePreview()
+    {
+        _hasPendingPreview = true;
+        var overrides = _categories.ToDictionary(
+            c => c.Id,
+            c => (c.BackgroundColor, c.BackgroundOpacity),
+            StringComparer.Ordinal);
+        _onPreviewAppearance(_globalBgColor, _globalOpacity, overrides);
+    }
 
     private void GlobalBgSwatch_Click(object sender, RoutedEventArgs e)
     {
@@ -217,6 +368,7 @@ public partial class SettingsWindow : Window
             GlobalBgHexBox.Text = hex;
             RefreshSwatchList(GlobalBgSwatchesControl, BgSwatchColors, hex);
             _isUpdatingEditor = false;
+            TriggerLiveAppearancePreview();
         }
     }
 
@@ -228,6 +380,7 @@ public partial class SettingsWindow : Window
         {
             _globalBgColor = normalized;
             RefreshSwatchList(GlobalBgSwatchesControl, BgSwatchColors, normalized);
+            TriggerLiveAppearancePreview();
         }
     }
 
@@ -236,6 +389,178 @@ public partial class SettingsWindow : Window
         if (_isUpdatingEditor || GlobalOpacityText == null) return;
         _globalOpacity = ConfigService.ClampBoxOpacity(e.NewValue);
         GlobalOpacityText.Text = $"{Math.Round(_globalOpacity * 100)}%";
+        TriggerLiveAppearancePreview();
+    }
+
+    private void PreviewRelayoutBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _hasPendingPreview = true;
+        _relayoutPreviewed = true;
+        _onPreviewRelayout();
+    }
+
+    private void AppearanceCategoryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        LoadSelectedCategoryAppearance();
+    }
+
+    private void LoadSelectedCategoryAppearance()
+    {
+        var selected = AppearanceCategoryCombo.SelectedItem as CategoryEditItem;
+        _isUpdatingEditor = true;
+        try
+        {
+            if (selected == null)
+            {
+                CatFollowGlobalCheck.IsEnabled = false;
+                CatAppearancePanel.IsEnabled = false;
+                CatAppearanceNewHint.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            CatAppearanceNewHint.Visibility = selected.IsNew ? Visibility.Visible : Visibility.Collapsed;
+            CatFollowGlobalCheck.IsEnabled = true;
+            bool followGlobal = string.IsNullOrWhiteSpace(selected.BackgroundColor) && !selected.BackgroundOpacity.HasValue;
+            CatFollowGlobalCheck.IsChecked = followGlobal;
+            CatAppearancePanel.IsEnabled = !followGlobal;
+
+            string catBg = ConfigService.NormalizeHexColor(selected.BackgroundColor, null) ?? _globalBgColor;
+            double catOpacity = ConfigService.ClampBoxOpacity(selected.BackgroundOpacity ?? _globalOpacity);
+            CatBgHexBox.Text = catBg;
+            CatOpacitySlider.Value = catOpacity;
+            CatOpacityText.Text = $"{Math.Round(catOpacity * 100)}%";
+            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, catBg);
+        }
+        finally
+        {
+            _isUpdatingEditor = false;
+        }
+    }
+
+    private void CatFollowGlobalCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingEditor) return;
+        if (AppearanceCategoryCombo.SelectedItem is not CategoryEditItem selected)
+            return;
+
+        bool followGlobal = CatFollowGlobalCheck.IsChecked == true;
+        CatAppearancePanel.IsEnabled = !followGlobal;
+
+        if (followGlobal)
+        {
+            selected.BackgroundColor = null;
+            selected.BackgroundOpacity = null;
+        }
+        else
+        {
+            selected.BackgroundColor = ConfigService.NormalizeHexColor(CatBgHexBox.Text, _globalBgColor) ?? _globalBgColor;
+            selected.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
+        }
+
+        TriggerLiveAppearancePreview();
+    }
+
+    private void CatBgSwatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppearanceCategoryCombo.SelectedItem is not CategoryEditItem selected || CatFollowGlobalCheck.IsChecked == true)
+            return;
+        if (sender is Button btn && btn.Tag is string hex)
+        {
+            selected.BackgroundColor = hex;
+            if (!selected.BackgroundOpacity.HasValue)
+                selected.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
+
+            _isUpdatingEditor = true;
+            CatBgHexBox.Text = hex;
+            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, hex);
+            _isUpdatingEditor = false;
+            TriggerLiveAppearancePreview();
+        }
+    }
+
+    private void CatBgHexBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isUpdatingEditor) return;
+        if (AppearanceCategoryCombo.SelectedItem is not CategoryEditItem selected || CatFollowGlobalCheck.IsChecked == true)
+            return;
+
+        var normalized = ConfigService.NormalizeHexColor(CatBgHexBox.Text, null);
+        if (normalized != null)
+        {
+            selected.BackgroundColor = normalized;
+            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, normalized);
+            TriggerLiveAppearancePreview();
+        }
+    }
+
+    private void CatOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isUpdatingEditor || CatOpacityText == null) return;
+        double clamped = ConfigService.ClampBoxOpacity(e.NewValue);
+        CatOpacityText.Text = $"{Math.Round(clamped * 100)}%";
+
+        if (AppearanceCategoryCombo.SelectedItem is CategoryEditItem selected && CatFollowGlobalCheck.IsChecked != true)
+        {
+            selected.BackgroundOpacity = clamped;
+            if (string.IsNullOrWhiteSpace(selected.BackgroundColor))
+                selected.BackgroundColor = ConfigService.NormalizeHexColor(CatBgHexBox.Text, _globalBgColor) ?? _globalBgColor;
+            TriggerLiveAppearancePreview();
+        }
+    }
+
+    private void EnableHotkeyCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingEditor) return;
+        UpdateHotkeyUiState();
+    }
+
+    private void UpdateHotkeyUiState()
+    {
+        bool enabled = EnableHotkeyCheck.IsChecked == true;
+        HotkeyRecorderBox.IsEnabled = enabled;
+        ResetHotkeyBtn.IsEnabled = enabled;
+        HotkeyRecorderBox.Text = HotkeyHelper.FormatHotkey(_hotkeyModifiers, _hotkeyKey);
+    }
+
+    private void HotkeyRecorderBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        _onHotkeyCaptureStateChanged(true);
+        HotkeyRecorderBox.Text = "请按下组合键...";
+        HotkeyHintText.Foreground = Brushes.LightSkyBlue;
+        HotkeyHintText.Text = "等待按键输入：需包含 Ctrl / Alt / Shift / Win 至少一个修饰键 + 主键。";
+    }
+
+    private void HotkeyRecorderBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        _onHotkeyCaptureStateChanged(false);
+        HotkeyRecorderBox.Text = HotkeyHelper.FormatHotkey(_hotkeyModifiers, _hotkeyKey);
+    }
+
+    private void HotkeyRecorderBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        e.Handled = true;
+        if (HotkeyHelper.TryCaptureHotkey(e.Key, e.SystemKey, Keyboard.Modifiers, out uint mods, out uint vk, out string? error))
+        {
+            _hotkeyModifiers = mods;
+            _hotkeyKey = vk;
+            HotkeyRecorderBox.Text = HotkeyHelper.FormatHotkey(mods, vk);
+            HotkeyHintText.Foreground = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99));
+            HotkeyHintText.Text = $"已录制：{HotkeyRecorderBox.Text}（点击「应用」或「确定」后生效）。";
+        }
+        else if (!string.IsNullOrEmpty(error))
+        {
+            HotkeyHintText.Foreground = new SolidColorBrush(Color.FromRgb(0xFB, 0x71, 0x85));
+            HotkeyHintText.Text = error;
+        }
+    }
+
+    private void ResetHotkeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _hotkeyModifiers = HotkeyHelper.DefaultModifiers;
+        _hotkeyKey = HotkeyHelper.DefaultKey;
+        HotkeyRecorderBox.Text = HotkeyHelper.FormatHotkey(_hotkeyModifiers, _hotkeyKey);
+        HotkeyHintText.Foreground = new SolidColorBrush(Color.FromRgb(0xA1, 0xA1, 0xAA));
+        HotkeyHintText.Text = "已恢复为默认 Alt + Space（点击「应用」或「确定」后生效）。";
     }
 
     private void AddIgnoredBtn_Click(object sender, RoutedEventArgs e)
@@ -287,7 +612,6 @@ public partial class SettingsWindow : Window
                 CatKeywordsBox.Text = string.Empty;
                 SpecialCategoryHint.Text = string.Empty;
                 ColorSwatchesControl.ItemsSource = null;
-                CatBgSwatchesControl.ItemsSource = null;
                 return;
             }
 
@@ -300,16 +624,6 @@ public partial class SettingsWindow : Window
             CatExtensionsBox.Text = string.Join(", ", selected.Extensions);
             CatKeywordsBox.Text = string.Join(", ", selected.Keywords);
 
-            bool followGlobal = string.IsNullOrWhiteSpace(selected.BackgroundColor) && !selected.BackgroundOpacity.HasValue;
-            CatFollowGlobalCheck.IsChecked = followGlobal;
-            CatAppearancePanel.IsEnabled = !followGlobal;
-
-            string catBg = ConfigService.NormalizeHexColor(selected.BackgroundColor, null) ?? _globalBgColor;
-            double catOpacity = ConfigService.ClampBoxOpacity(selected.BackgroundOpacity ?? _globalOpacity);
-            CatBgHexBox.Text = catBg;
-            CatOpacitySlider.Value = catOpacity;
-            CatOpacityText.Text = $"{Math.Round(catOpacity * 100)}%";
-
             bool isRuleEditable = !selected.IsFallback && !selected.IsFolderCategory;
             CatExtensionsBox.IsReadOnly = !isRuleEditable;
             CatKeywordsBox.IsReadOnly = !isRuleEditable;
@@ -321,7 +635,6 @@ public partial class SettingsWindow : Window
                     : "提示：优先级越靠上的分类越先匹配；修改分类名称不会更改磁盘已有目录名。";
 
             RefreshSwatchList(ColorSwatchesControl, SwatchColors, selected.AccentColor);
-            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, catBg);
         }
         finally
         {
@@ -367,72 +680,6 @@ public partial class SettingsWindow : Window
         {
             selected.AccentColor = normalized;
             RefreshSwatchList(ColorSwatchesControl, SwatchColors, normalized);
-        }
-    }
-
-    private void CatFollowGlobalCheck_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_isUpdatingEditor) return;
-        if (CategoryListBox.SelectedItem is not CategoryEditItem selected)
-            return;
-
-        bool followGlobal = CatFollowGlobalCheck.IsChecked == true;
-        CatAppearancePanel.IsEnabled = !followGlobal;
-
-        if (followGlobal)
-        {
-            selected.BackgroundColor = null;
-            selected.BackgroundOpacity = null;
-        }
-        else
-        {
-            selected.BackgroundColor = ConfigService.NormalizeHexColor(CatBgHexBox.Text, _globalBgColor) ?? _globalBgColor;
-            selected.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
-        }
-    }
-
-    private void CatBgSwatch_Click(object sender, RoutedEventArgs e)
-    {
-        if (CategoryListBox.SelectedItem is not CategoryEditItem selected)
-            return;
-        if (sender is Button btn && btn.Tag is string hex)
-        {
-            selected.BackgroundColor = hex;
-            if (!selected.BackgroundOpacity.HasValue)
-                selected.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
-
-            _isUpdatingEditor = true;
-            CatBgHexBox.Text = hex;
-            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, hex);
-            _isUpdatingEditor = false;
-        }
-    }
-
-    private void CatBgHexBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (_isUpdatingEditor) return;
-        if (CategoryListBox.SelectedItem is not CategoryEditItem selected || CatFollowGlobalCheck.IsChecked == true)
-            return;
-
-        var normalized = ConfigService.NormalizeHexColor(CatBgHexBox.Text, null);
-        if (normalized != null)
-        {
-            selected.BackgroundColor = normalized;
-            RefreshSwatchList(CatBgSwatchesControl, BgSwatchColors, normalized);
-        }
-    }
-
-    private void CatOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_isUpdatingEditor || CatOpacityText == null) return;
-        double clamped = ConfigService.ClampBoxOpacity(e.NewValue);
-        CatOpacityText.Text = $"{Math.Round(clamped * 100)}%";
-
-        if (CategoryListBox.SelectedItem is CategoryEditItem selected && CatFollowGlobalCheck.IsChecked != true)
-        {
-            selected.BackgroundOpacity = clamped;
-            if (string.IsNullOrWhiteSpace(selected.BackgroundColor))
-                selected.BackgroundColor = ConfigService.NormalizeHexColor(CatBgHexBox.Text, _globalBgColor) ?? _globalBgColor;
         }
     }
 
@@ -522,15 +769,15 @@ public partial class SettingsWindow : Window
             CategoryListBox.SelectedIndex = Math.Min(idx, _categories.Count - 1);
     }
 
-    private void SaveBtn_Click(object sender, RoutedEventArgs e)
+    private bool TryCommitSettings()
     {
         var validGlobalBg = ConfigService.NormalizeHexColor(GlobalBgHexBox.Text, null);
         if (validGlobalBg == null)
         {
-            MainTabControl.SelectedIndex = 0;
+            SwitchPage(2);
             MessageBox.Show("全局区块底色 Hex 格式无效，请输入类似 #14151A 的 6 位十六进制颜色。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
             GlobalBgHexBox.Focus();
-            return;
+            return false;
         }
         _globalBgColor = validGlobalBg;
 
@@ -545,26 +792,27 @@ public partial class SettingsWindow : Window
             var validAccent = ConfigService.NormalizeHexColor(CatAccentHexBox.Text, null);
             if (validAccent == null)
             {
-                MainTabControl.SelectedIndex = 1;
+                SwitchPage(1);
                 MessageBox.Show("当前分类的强调色 Hex 格式无效，请输入类似 #60A5FA 的颜色值。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
                 CatAccentHexBox.Focus();
-                return;
+                return false;
             }
             current.AccentColor = validAccent;
+        }
 
-            if (CatFollowGlobalCheck.IsChecked != true)
+        if (AppearanceCategoryCombo.SelectedItem is CategoryEditItem activeAppearanceCat &&
+            CatFollowGlobalCheck.IsChecked != true)
+        {
+            var validCatBg = ConfigService.NormalizeHexColor(CatBgHexBox.Text, null);
+            if (validCatBg == null)
             {
-                var validCatBg = ConfigService.NormalizeHexColor(CatBgHexBox.Text, null);
-                if (validCatBg == null)
-                {
-                    MainTabControl.SelectedIndex = 1;
-                    MessageBox.Show("当前分类的独立区块底色 Hex 格式无效，请输入类似 #14151A 的颜色值。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    CatBgHexBox.Focus();
-                    return;
-                }
-                current.BackgroundColor = validCatBg;
-                current.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
+                SwitchPage(2);
+                MessageBox.Show("当前分类的独立区块底色 Hex 格式无效，请输入类似 #14151A 的颜色值。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
+                CatBgHexBox.Focus();
+                return false;
             }
+            activeAppearanceCat.BackgroundColor = validCatBg;
+            activeAppearanceCat.BackgroundOpacity = ConfigService.ClampBoxOpacity(CatOpacitySlider.Value);
         }
 
         foreach (var cat in _categories)
@@ -572,11 +820,11 @@ public partial class SettingsWindow : Window
             cat.Name = cat.Name.Trim();
             if (string.IsNullOrWhiteSpace(cat.Name))
             {
-                MainTabControl.SelectedIndex = 1;
+                SwitchPage(1);
                 CategoryListBox.SelectedItem = cat;
                 MessageBox.Show("分类显示名称不能为空，请补充后再保存。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
                 CatNameBox.Focus();
-                return;
+                return false;
             }
         }
 
@@ -588,14 +836,75 @@ public partial class SettingsWindow : Window
             StartupEnabled = StartupCheck.IsChecked == true,
             BoxBackgroundColor = _globalBgColor,
             BoxOpacity = ConfigService.ClampBoxOpacity(_globalOpacity),
+            EnableHotkey = EnableHotkeyCheck.IsChecked == true,
+            HotkeyModifiers = _hotkeyModifiers,
+            HotkeyKey = _hotkeyKey,
             OrganizeAfterSave = OrganizeAfterSaveCheck.IsChecked == true,
+            RelayoutPreviewed = _relayoutPreviewed,
             IgnoredNames = _ignoredNames.ToList(),
             Categories = _categories.ToList()
         };
 
-        _onSave(payload);
+        var result = _onApply(payload);
+
+        // Reset preview flags after applying so subsequent Cancel only reverts post-Apply changes
+        _hasPendingPreview = false;
+        _relayoutPreviewed = false;
+
+        foreach (var cat in _categories)
+        {
+            if (result.CategoryFolders.TryGetValue(cat.Id, out var appliedFolder))
+            {
+                cat.IsNew = false;
+                cat.FolderName = appliedFolder;
+            }
+        }
+
+        if (CategoryListBox.SelectedItem is CategoryEditItem selectedRuleCat)
+            CatFolderBox.Text = selectedRuleCat.IsNew ? "（保存时自动生成）" : selectedRuleCat.FolderName;
+
+        if (AppearanceCategoryCombo.SelectedItem is CategoryEditItem selectedAppCat)
+            CatAppearanceNewHint.Visibility = selectedAppCat.IsNew ? Visibility.Visible : Visibility.Collapsed;
+
+        if (result.HotkeyReverted)
+        {
+            _hotkeyModifiers = result.EffectiveModifiers;
+            _hotkeyKey = result.EffectiveKey;
+            _isUpdatingEditor = true;
+            EnableHotkeyCheck.IsChecked = result.EffectiveEnableHotkey;
+            UpdateHotkeyUiState();
+            _isUpdatingEditor = false;
+        }
+
+        return true;
+    }
+
+    private void ApplyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TryCommitSettings();
+    }
+
+    private void OkBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryCommitSettings())
+            return;
+        _closingConfirmed = true;
         Close();
     }
 
-    private void CancelBtn_Click(object sender, RoutedEventArgs e) => Close();
+    private void CancelBtn_Click(object sender, RoutedEventArgs e) => CancelAndClose();
+
+    private void CancelAndClose()
+    {
+        _closingConfirmed = false;
+        Close();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _onHotkeyCaptureStateChanged(false);
+        if (!_closingConfirmed && _hasPendingPreview)
+            _onRevertPreview();
+        base.OnClosed(e);
+    }
 }

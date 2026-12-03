@@ -11,6 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using DeskBox.Models;
 using DeskBox.Services;
 
@@ -27,8 +28,17 @@ public partial class BoxWindow : Window
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
 
-    private static readonly SolidColorBrush NormalBorderBrush = CreateFrozenBrush(0x24, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush NormalBorderBrush = CreateFrozenBrush(0x20, 0xFF, 0xFF, 0xFF);
     private static readonly SolidColorBrush DropHighlightBrush = CreateFrozenBrush(0xFF, 96, 165, 250);
+    private static readonly SolidColorBrush OverlapWarningBrush = CreateFrozenBrush(0xCC, 0xFB, 0x92, 0x3C);
+
+    private static readonly SolidColorBrush LightItemHoverBrush = CreateFrozenBrush(0x14, 0x00, 0x00, 0x00);
+    private static readonly SolidColorBrush LightScrollThumbBrush = CreateFrozenBrush(0x38, 0x00, 0x00, 0x00);
+    private static readonly SolidColorBrush LightScrollThumbHoverBrush = CreateFrozenBrush(0x66, 0x00, 0x00, 0x00);
+
+    private static readonly SolidColorBrush DarkItemHoverBrush = CreateFrozenBrush(0x1F, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush DarkScrollThumbBrush = CreateFrozenBrush(0x48, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush DarkScrollThumbHoverBrush = CreateFrozenBrush(0x88, 0xFF, 0xFF, 0xFF);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WINDOWPOS
@@ -64,6 +74,10 @@ public partial class BoxWindow : Window
     private bool _isInitializing = true;
     private double _expandedHeight;
     private int _refreshVersion;
+    private int _visibilityAnimVersion;
+    private int _collapseAnimVersion;
+    private bool _isHiding;
+    private System.Windows.Media.Color _currentTintRgb = System.Windows.Media.Color.FromRgb(0x14, 0x15, 0x1A);
 
     private bool _isDraggingHeader;
     private System.Windows.Point _dragStartScreen;
@@ -71,6 +85,7 @@ public partial class BoxWindow : Window
     private double _dragStartTop;
     private SnapSession? _snapSession;
     private GuideOverlayWindow? _guideOverlay;
+    private Rect _activeGuideWorkArea;
 
     private System.Windows.Point _resizeStartCursor;
     private double _resizeStartLeft;
@@ -111,9 +126,107 @@ public partial class BoxWindow : Window
         Width = Math.Max(200, _category.Width);
         _expandedHeight = Math.Max(140, _category.Height);
 
-        ApplyCollapsedState(_category.IsCollapsed, save: false);
-        RefreshItems();
+        ApplyCollapsedState(_category.IsCollapsed, save: false, animate: false);
+        GlassEffectHelper.AttachGlass(this, tintAlpha: 0x01, _currentTintRgb.R, _currentTintRgb.G, _currentTintRgb.B);
+        IsVisibleChanged += Window_IsVisibleChanged;
         _isInitializing = false;
+    }
+
+    public void AnimateShow()
+    {
+        int ver = ++_visibilityAnimVersion;
+        _isHiding = false;
+        RootBorder.BeginAnimation(OpacityProperty, null);
+        RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+
+        bool wasVisible = IsVisible;
+        if (!wasVisible)
+            Show();
+        SendToBottom();
+        GlassEffectHelper.SetDragDegraded(this, true);
+
+        if (wasVisible && !_category.IsCollapsed && _items.Count == 0)
+            RefreshItems();
+
+        var duration = TimeSpan.FromMilliseconds(180);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var opAnim = new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = ease };
+        var sxAnim = new DoubleAnimation(0.94, 1.0, duration) { EasingFunction = ease };
+        var syAnim = new DoubleAnimation(0.94, 1.0, duration) { EasingFunction = ease };
+
+        opAnim.Completed += (_, _) =>
+        {
+            if (ver != _visibilityAnimVersion) return;
+            RootBorder.BeginAnimation(OpacityProperty, null);
+            RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            RootBorder.Opacity = 1.0;
+            RootScale.ScaleX = 1.0;
+            RootScale.ScaleY = 1.0;
+            if (!_isDraggingHeader)
+                GlassEffectHelper.SetDragDegraded(this, false, tintAlpha: 0x01, _currentTintRgb.R, _currentTintRgb.G, _currentTintRgb.B);
+        };
+
+        RootBorder.BeginAnimation(OpacityProperty, opAnim);
+        RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, sxAnim);
+        RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, syAnim);
+    }
+
+    public void AnimateHide(Action? onHiddenCompleted = null)
+    {
+        int ver = ++_visibilityAnimVersion;
+        _isHiding = true;
+        if (!IsVisible)
+        {
+            _isHiding = false;
+            ReleaseItemsForHiddenState();
+            onHiddenCompleted?.Invoke();
+            return;
+        }
+
+        GlassEffectHelper.SetDragDegraded(this, true);
+
+        var duration = TimeSpan.FromMilliseconds(150);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+        var opAnim = new DoubleAnimation(RootBorder.Opacity, 0.0, duration) { EasingFunction = ease };
+        var sxAnim = new DoubleAnimation(RootScale.ScaleX, 0.95, duration) { EasingFunction = ease };
+        var syAnim = new DoubleAnimation(RootScale.ScaleY, 0.95, duration) { EasingFunction = ease };
+
+        opAnim.Completed += (_, _) =>
+        {
+            if (ver != _visibilityAnimVersion) return;
+            _isHiding = false;
+            Hide();
+            ReleaseItemsForHiddenState();
+            RootBorder.BeginAnimation(OpacityProperty, null);
+            RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            RootBorder.Opacity = 1.0;
+            RootScale.ScaleX = 1.0;
+            RootScale.ScaleY = 1.0;
+            GlassEffectHelper.SetDragDegraded(this, false, tintAlpha: 0x01, _currentTintRgb.R, _currentTintRgb.G, _currentTintRgb.B);
+            onHiddenCompleted?.Invoke();
+        };
+
+        RootBorder.BeginAnimation(OpacityProperty, opAnim);
+        RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, sxAnim);
+        RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, syAnim);
+    }
+
+    private void Window_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            if (!_isHiding)
+                RefreshItems();
+        }
+        else
+        {
+            ReleaseItemsForHiddenState();
+        }
     }
 
     private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
@@ -123,7 +236,7 @@ public partial class BoxWindow : Window
         return brush;
     }
 
-    private void ApplyAccentColor()
+    public void ApplyAccentColor()
     {
         try
         {
@@ -150,10 +263,16 @@ public partial class BoxWindow : Window
                 rgb = System.Windows.Media.Color.FromRgb(0x14, 0x15, 0x1A);
 
             byte alpha = (byte)Math.Round(opacity * 255.0);
+            _currentTintRgb = rgb;
             RootBorder.Background = CreateFrozenBrush(alpha, rgb.R, rgb.G, rgb.B);
+            if (!_isDraggingHeader)
+                GlassEffectHelper.SetDragDegraded(this, false, tintAlpha: 0x01, rgb.R, rgb.G, rgb.B);
 
             double luma = (0.2126 * rgb.R + 0.7152 * rgb.G + 0.0722 * rgb.B) / 255.0;
             bool useDarkForeground = luma > 0.62 && opacity >= 0.55;
+            TopHighlightEdge.BorderBrush = useDarkForeground
+                ? CreateFrozenBrush(0x30, 0xFF, 0xFF, 0xFF)
+                : CreateFrozenBrush(0x22, 0xFF, 0xFF, 0xFF);
 
             if (useDarkForeground)
             {
@@ -171,12 +290,14 @@ public partial class BoxWindow : Window
                 SearchBox.Foreground = primaryFg;
                 SearchPlaceholder.Foreground = mutedFg;
 
-                HeaderBorder.Background = CreateFrozenBrush(0x12, 0x00, 0x00, 0x00);
-                HeaderBorder.BorderBrush = CreateFrozenBrush(0x1C, 0x00, 0x00, 0x00);
-                CountBadgeBorder.Background = CreateFrozenBrush(0x16, 0x00, 0x00, 0x00);
+                HeaderBorder.Background = CreateFrozenBrush(0x08, 0x00, 0x00, 0x00);
                 SearchBar.Background = CreateFrozenBrush(0x14, 0x00, 0x00, 0x00);
                 SearchBar.BorderBrush = CreateFrozenBrush(0x28, 0x00, 0x00, 0x00);
-                _normalBorderBrush = CreateFrozenBrush(0x2A, 0x00, 0x00, 0x00);
+                _normalBorderBrush = CreateFrozenBrush(0x28, 0x00, 0x00, 0x00);
+
+                Resources["ItemHoverBrush"] = LightItemHoverBrush;
+                Resources["ScrollThumbBrush"] = LightScrollThumbBrush;
+                Resources["ScrollThumbHoverBrush"] = LightScrollThumbHoverBrush;
             }
             else
             {
@@ -195,12 +316,14 @@ public partial class BoxWindow : Window
                 SearchBox.Foreground = primaryFg;
                 SearchPlaceholder.Foreground = mutedFg;
 
-                HeaderBorder.Background = CreateFrozenBrush(0x0B, 0xFF, 0xFF, 0xFF);
-                HeaderBorder.BorderBrush = CreateFrozenBrush(0x12, 0xFF, 0xFF, 0xFF);
-                CountBadgeBorder.Background = CreateFrozenBrush(0x18, 0xFF, 0xFF, 0xFF);
+                HeaderBorder.Background = CreateFrozenBrush(0x06, 0xFF, 0xFF, 0xFF);
                 SearchBar.Background = CreateFrozenBrush(0x18, 0xFF, 0xFF, 0xFF);
                 SearchBar.BorderBrush = CreateFrozenBrush(0x24, 0xFF, 0xFF, 0xFF);
                 _normalBorderBrush = NormalBorderBrush;
+
+                Resources["ItemHoverBrush"] = DarkItemHoverBrush;
+                Resources["ScrollThumbBrush"] = DarkScrollThumbBrush;
+                Resources["ScrollThumbHoverBrush"] = DarkScrollThumbHoverBrush;
             }
 
             RootBorder.BorderBrush = _normalBorderBrush;
@@ -268,17 +391,39 @@ public partial class BoxWindow : Window
         _expandedHeight = Math.Max(140, _category.Height);
         ApplyCollapsedState(_category.IsCollapsed, save: false);
         _isInitializing = false;
+
+        if (!_category.IsCollapsed && IsVisible && !_isHiding)
+            RefreshItems();
     }
 
     public async void RefreshItems()
     {
         int version = ++_refreshVersion;
+        if (_category.IsCollapsed || !IsVisible)
+        {
+            int count = await Task.Run(() => _organizer.CountItemsForCategory(_category));
+            if (version != _refreshVersion)
+                return;
+
+            _allItems.Clear();
+            _items.Clear();
+            CountText.Text = count.ToString();
+            return;
+        }
+
         var newItems = await Task.Run(() => _organizer.GetItemsForCategory(_category));
         if (version != _refreshVersion)
             return;
 
         _allItems = newItems;
         ApplySearchFilter();
+    }
+
+    public void ReleaseItemsForHiddenState()
+    {
+        _refreshVersion++;
+        _allItems.Clear();
+        _items.Clear();
     }
 
     private void ApplySearchFilter()
@@ -339,31 +484,97 @@ public partial class BoxWindow : Window
             _items.Add(item);
     }
 
-    private void ApplyCollapsedState(bool collapsed, bool save)
+    private void ApplyCollapsedState(bool collapsed, bool save, bool animate = false)
     {
+        int ver = ++_collapseAnimVersion;
+        BeginAnimation(HeightProperty, null);
+
         _category.IsCollapsed = collapsed;
-        if (collapsed)
+        if (save && !_isInitializing)
+            _saveConfigCallback();
+
+        if (animate)
         {
-            ContentGrid.Visibility = Visibility.Collapsed;
-            Height = 40;
-            CollapseIcon.Text = "▸";
+            var arrowAnim = new DoubleAnimation(collapsed ? -90 : 0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            CollapseArrowRotate.BeginAnimation(RotateTransform.AngleProperty, arrowAnim);
         }
         else
         {
-            ContentGrid.Visibility = Visibility.Visible;
-            Height = _expandedHeight;
-            CollapseIcon.Text = "▾";
+            CollapseArrowRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            CollapseArrowRotate.Angle = collapsed ? -90 : 0;
         }
 
-        if (save && !_isInitializing)
-            _saveConfigCallback();
+        if (!animate)
+        {
+            if (collapsed)
+            {
+                ContentGrid.Visibility = Visibility.Collapsed;
+                Height = 38;
+                HeaderBorder.CornerRadius = new CornerRadius(8);
+                ResizeThumb.Visibility = Visibility.Collapsed;
+                ReleaseItemsForHiddenState();
+            }
+            else
+            {
+                ContentGrid.Visibility = Visibility.Visible;
+                Height = _expandedHeight;
+                HeaderBorder.CornerRadius = new CornerRadius(8, 8, 0, 0);
+                ResizeThumb.Visibility = Visibility.Visible;
+                if (!_isInitializing && IsVisible)
+                    RefreshItems();
+            }
+            return;
+        }
+
+        double fromHeight = ActualHeight > 0 ? ActualHeight : Height;
+        if (collapsed)
+        {
+            var anim = new DoubleAnimation(fromHeight, 38.0, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+            };
+            anim.Completed += (_, _) =>
+            {
+                if (ver != _collapseAnimVersion) return;
+                BeginAnimation(HeightProperty, null);
+                Height = 38;
+                ContentGrid.Visibility = Visibility.Collapsed;
+                HeaderBorder.CornerRadius = new CornerRadius(8);
+                ResizeThumb.Visibility = Visibility.Collapsed;
+                ReleaseItemsForHiddenState();
+            };
+            BeginAnimation(HeightProperty, anim);
+        }
+        else
+        {
+            HeaderBorder.CornerRadius = new CornerRadius(8, 8, 0, 0);
+            ResizeThumb.Visibility = Visibility.Visible;
+            ContentGrid.Visibility = Visibility.Visible;
+            if (!_isInitializing && IsVisible)
+                RefreshItems();
+
+            var anim = new DoubleAnimation(fromHeight, _expandedHeight, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            anim.Completed += (_, _) =>
+            {
+                if (ver != _collapseAnimVersion) return;
+                BeginAnimation(HeightProperty, null);
+                Height = _expandedHeight;
+            };
+            BeginAnimation(HeightProperty, anim);
+        }
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2)
         {
-            ApplyCollapsedState(!_category.IsCollapsed, save: true);
+            ApplyCollapsedState(!_category.IsCollapsed, save: true, animate: true);
             return;
         }
 
@@ -373,12 +584,14 @@ public partial class BoxWindow : Window
         if (e.ButtonState == MouseButtonState.Pressed && sender is IInputElement el)
         {
             _isDraggingHeader = true;
+            GlassEffectHelper.SetDragDegraded(this, true);
             _dragStartScreen = GetCursorDipPosition();
             _dragStartLeft = Left;
             _dragStartTop = Top;
             _snapSession = new SnapSession(this, _allBoxes);
+            _activeGuideWorkArea = _snapSession.WorkArea;
             _guideOverlay ??= new GuideOverlayWindow();
-            _guideOverlay.BeginSession(_snapSession.WorkArea);
+            _guideOverlay.BeginSession(_activeGuideWorkArea);
             el.CaptureMouse();
         }
     }
@@ -391,16 +604,27 @@ public partial class BoxWindow : Window
         double desiredLeft = _dragStartLeft + (current.X - _dragStartScreen.X);
         double desiredTop = _dragStartTop + (current.Y - _dragStartScreen.Y);
 
-        var (snappedLeft, snappedTop, guideX, guideY) = _snapSession.Snap(desiredLeft, desiredTop, Left, Top);
+        var (snappedLeft, snappedTop, guideX, guideY, isOverlapping, targetWorkArea) = _snapSession.Snap(desiredLeft, desiredTop);
+        if (_guideOverlay != null && targetWorkArea != _activeGuideWorkArea)
+        {
+            _activeGuideWorkArea = targetWorkArea;
+            _guideOverlay.BeginSession(targetWorkArea);
+        }
         _guideOverlay?.UpdateGuides(guideX, guideY);
+        RootBorder.BorderBrush = isOverlapping ? OverlapWarningBrush : _normalBorderBrush;
 
         if (Math.Abs(snappedLeft - Left) < 0.5 && Math.Abs(snappedTop - Top) < 0.5)
             return;
 
+        MoveWindowPosition(snappedLeft, snappedTop);
+    }
+
+    private void MoveWindowPosition(double left, double top)
+    {
         var source = PresentationSource.FromVisual(this);
         if (source?.CompositionTarget != null)
         {
-            var devPt = source.CompositionTarget.TransformToDevice.Transform(new System.Windows.Point(snappedLeft, snappedTop));
+            var devPt = source.CompositionTarget.TransformToDevice.Transform(new System.Windows.Point(left, top));
             var hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd != IntPtr.Zero)
             {
@@ -409,8 +633,8 @@ public partial class BoxWindow : Window
             }
         }
 
-        Left = snappedLeft;
-        Top = snappedTop;
+        Left = left;
+        Top = top;
     }
 
     private void Header_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -427,13 +651,23 @@ public partial class BoxWindow : Window
     {
         if (!_isDraggingHeader) return;
         _isDraggingHeader = false;
+        var session = _snapSession;
         _snapSession = null;
         _guideOverlay?.Hide();
+        RootBorder.BorderBrush = _normalBorderBrush;
         el?.ReleaseMouseCapture();
+
+        if (session != null)
+        {
+            var (finalLeft, finalTop) = session.ResolveDropPosition(Left, Top, _dragStartLeft, _dragStartTop);
+            if (Math.Abs(finalLeft - Left) >= 0.5 || Math.Abs(finalTop - Top) >= 0.5)
+                MoveWindowPosition(finalLeft, finalTop);
+        }
 
         _category.Left = Left;
         _category.Top = Top;
         _saveConfigCallback();
+        GlassEffectHelper.SetDragDegraded(this, false, tintAlpha: 0x01, _currentTintRgb.R, _currentTintRgb.G, _currentTintRgb.B);
     }
 
     private System.Windows.Point GetCursorDipPosition() => SnapHelper.GetCursorDipPosition(this);
@@ -447,7 +681,7 @@ public partial class BoxWindow : Window
 
     private void CollapseBtn_Click(object sender, RoutedEventArgs e)
     {
-        ApplyCollapsedState(!_category.IsCollapsed, save: true);
+        ApplyCollapsedState(!_category.IsCollapsed, save: true, animate: true);
     }
 
     private void OpenFolderBtn_Click(object sender, RoutedEventArgs e)
@@ -472,6 +706,11 @@ public partial class BoxWindow : Window
     private void EdgeThumb_DragStarted(object sender, DragStartedEventArgs e)
     {
         if (_isLayoutLocked()) return;
+        ++_collapseAnimVersion;
+        BeginAnimation(HeightProperty, null);
+        Height = _category.IsCollapsed ? 38.0 : _expandedHeight;
+
+        GlassEffectHelper.SetDragDegraded(this, true);
         _resizeStartCursor = GetCursorDipPosition();
         _resizeStartLeft = Left;
         _resizeStartTop = Top;
@@ -488,7 +727,7 @@ public partial class BoxWindow : Window
         double dx = current.X - _resizeStartCursor.X;
         double dy = current.Y - _resizeStartCursor.Y;
 
-        double currentH = _category.IsCollapsed ? 40.0 : Height;
+        double currentH = _category.IsCollapsed ? 38.0 : Height;
         double curTop = Top;
         double curBottom = curTop + currentH;
 
@@ -547,6 +786,7 @@ public partial class BoxWindow : Window
         _category.Width = Width;
         _category.Height = _expandedHeight;
         _saveConfigCallback();
+        GlassEffectHelper.SetDragDegraded(this, false, tintAlpha: 0x01, _currentTintRgb.R, _currentTintRgb.G, _currentTintRgb.B);
     }
 
     private void Item_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -706,9 +946,13 @@ public partial class BoxWindow : Window
     private void OpenSearchBar()
     {
         if (_category.IsCollapsed)
-            ApplyCollapsedState(false, save: true);
+            ApplyCollapsedState(false, save: true, animate: true);
 
         SearchBar.Visibility = Visibility.Visible;
+        SearchBar.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(140))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
         SearchBox.Focus();
         SearchBox.SelectAll();
     }

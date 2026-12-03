@@ -8,7 +8,9 @@
         ResizeMode="NoResize"
         AllowDrop="True"
         MinWidth="200"
-        MinHeight="40"
+        MinHeight="38"
+        FontFamily="{StaticResource AppFontFamily}"
+        TextOptions.TextFormattingMode="Display"
         DragEnter="Window_DragEnter"
         DragLeave="Window_DragLeave"
         Drop="Window_Drop"
@@ -17,6 +19,10 @@
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <Window.Resources>
+        <SolidColorBrush x:Key="ItemHoverBrush" Color="#1FFFFFFF"/>
+        <SolidColorBrush x:Key="ScrollThumbBrush" Color="#48FFFFFF"/>
+        <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#88FFFFFF"/>
+
         <ContextMenu x:Key="BoxContextMenu" Opened="BoxContextMenu_Opened">
             <MenuItem Header="排序方式">
                 <MenuItem Header="按名称 (A → Z)" Tag="name_asc" IsCheckable="True" Click="SortMenuItem_Click"/>
@@ -39,13 +45,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="Bd" Background="#48FFFFFF" CornerRadius="2.5" Margin="1,2"/>
+                        <Border x:Name="Bd" Background="{DynamicResource ScrollThumbBrush}" CornerRadius="2.5" Margin="1,2"/>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#88FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsDragging" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#AAFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -133,24 +139,51 @@
     </Window.Resources>
 
     <Border x:Name="RootBorder"
-            Background="#C814151A"
-            BorderBrush="#24FFFFFF"
+            Background="#9414151A"
+            BorderBrush="#20FFFFFF"
             BorderThickness="1"
-            CornerRadius="14"
+            CornerRadius="8"
+            RenderTransformOrigin="0.5,0.5"
             SnapsToDevicePixels="True">
+        <Border.RenderTransform>
+            <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1"/>
+        </Border.RenderTransform>
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="40"/>
+                <RowDefinition Height="38"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Header Bar (Draggable) -->
+            <!-- Subtle Top Specular Sheen -->
+            <Border Grid.Row="0"
+                    Grid.RowSpan="2"
+                    CornerRadius="8"
+                    IsHitTestVisible="False"
+                    Panel.ZIndex="4">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#0DFFFFFF" Offset="0.0"/>
+                        <GradientStop Color="#00FFFFFF" Offset="0.35"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- Top 1px inner glass highlight -->
+            <Border x:Name="TopHighlightEdge"
+                    Grid.Row="0"
+                    Grid.RowSpan="2"
+                    BorderBrush="#22FFFFFF"
+                    BorderThickness="0,1,0,0"
+                    CornerRadius="8"
+                    IsHitTestVisible="False"
+                    Panel.ZIndex="5"/>
+
+            <!-- Header Bar (Integrated Borderless Draggable) -->
             <Border x:Name="HeaderBorder"
                     Grid.Row="0"
-                    Background="#0BFFFFFF"
-                    BorderBrush="#12FFFFFF"
-                    BorderThickness="0,0,0,1"
-                    CornerRadius="14,14,0,0"
+                    Background="#06FFFFFF"
+                    BorderThickness="0"
+                    CornerRadius="8,8,0,0"
                     MouseLeftButtonDown="Header_MouseLeftButtonDown"
                     MouseMove="Header_MouseMove"
                     MouseLeftButtonUp="Header_MouseLeftButtonUp"
@@ -176,17 +209,12 @@
                                    FontSize="13"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
-                        <Border x:Name="CountBadgeBorder"
-                                Background="#18FFFFFF"
-                                CornerRadius="8"
-                                Padding="6,1"
-                                Margin="8,0,0,0"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="CountText"
-                                       Text="0"
-                                       Foreground="#A1A1AA"
-                                       FontSize="10.5"/>
-                        </Border>
+                        <TextBlock x:Name="CountText"
+                                   Text="0"
+                                   Foreground="#A1A1AA"
+                                   FontSize="11"
+                                   Margin="8,0,0,0"
+                                   VerticalAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -195,20 +223,47 @@
                                 ToolTip="搜索 (Ctrl+F)"
                                 Click="SearchBtn_Click"
                                 Margin="0,0,2,0">
-                            <TextBlock Text="🔍" FontSize="11"/>
+                            <Path Data="M 6.5,11 A 4.5,4.5 0 1 1 6.5,2 A 4.5,4.5 0 1 1 6.5,11 Z M 9.8,9.8 L 13,13"
+                                  Width="14"
+                                  Height="14"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"/>
                         </Button>
                         <Button x:Name="OpenFolderBtn"
                                 Style="{StaticResource HeaderIconButtonStyle}"
                                 ToolTip="打开文件夹"
                                 Click="OpenFolderBtn_Click"
                                 Margin="0,0,2,0">
-                            <TextBlock Text="📂" FontSize="12"/>
+                            <Path Data="M 1.5,3.5 C 1.5,2.7 2.1,2.2 2.8,2.2 L 5.8,2.2 L 7.2,3.8 L 12.2,3.8 C 12.9,3.8 13.5,4.4 13.5,5.1 L 13.5,11.2 C 13.5,11.9 12.9,12.5 12.2,12.5 L 2.8,12.5 C 2.1,12.5 1.5,11.9 1.5,11.2 Z"
+                                  Width="15"
+                                  Height="14"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"/>
                         </Button>
                         <Button x:Name="CollapseBtn"
                                 Style="{StaticResource HeaderIconButtonStyle}"
                                 ToolTip="折叠 / 展开"
                                 Click="CollapseBtn_Click">
-                            <TextBlock x:Name="CollapseIcon" Text="▾" FontSize="12"/>
+                            <Path x:Name="CollapseIcon"
+                                  Data="M 3,5.5 L 7.5,10 L 12,5.5"
+                                  Width="14"
+                                  Height="14"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.7"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform x:Name="CollapseArrowRotate" Angle="0"/>
+                                </Path.RenderTransform>
+                            </Path>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -279,7 +334,7 @@
                               Style="{StaticResource HoverScrollViewerStyle}"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
-                              Padding="10,8,10,10">
+                              Padding="8,6,8,8">
                     <ItemsControl x:Name="ItemsList">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -288,11 +343,11 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Width="76"
-                                        Height="80"
-                                        Margin="2"
-                                        Padding="4,6"
-                                        CornerRadius="8"
+                                <Border Width="68"
+                                        Height="82"
+                                        Margin="1,2"
+                                        Padding="3,4"
+                                        CornerRadius="10"
                                         Background="Transparent"
                                         Cursor="Hand"
                                         ToolTip="{Binding TooltipText}"
@@ -303,11 +358,43 @@
                                         <Style TargetType="Border">
                                             <Style.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter Property="Background" Value="#1FFFFFFF"/>
+                                                    <Setter Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
                                                 </Trigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
+                                    <Border.Triggers>
+                                        <EventTrigger RoutedEvent="MouseEnter">
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="ItemIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" To="1.06" Duration="0:0:0.14">
+                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="ItemIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" To="1.06" Duration="0:0:0.14">
+                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="ItemIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)" To="-1.5" Duration="0:0:0.14">
+                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </EventTrigger>
+                                        <EventTrigger RoutedEvent="MouseLeave">
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="ItemIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.14">
+                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="ItemIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.14">
+                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="ItemIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)" To="0" Duration="0:0:0.14">
+                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </EventTrigger>
+                                    </Border.Triggers>
                                     <Border.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="打开" Click="MenuOpen_Click"/>
@@ -320,11 +407,22 @@
                                         </ContextMenu>
                                     </Border.ContextMenu>
                                     <StackPanel VerticalAlignment="Top" HorizontalAlignment="Center">
-                                        <Image Source="{Binding Icon}"
-                                               Width="32"
-                                               Height="32"
+                                        <Image x:Name="ItemIcon"
+                                               Source="{Binding Icon}"
+                                               Width="34"
+                                               Height="34"
                                                Margin="0,2,0,5"
-                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                               RenderTransformOrigin="0.5,0.5">
+                                            <Image.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform ScaleX="1" ScaleY="1"/>
+                                                    <TranslateTransform Y="0"/>
+                                                </TransformGroup>
+                                            </Image.RenderTransform>
+                                        </Image>
                                         <TextBlock Text="{Binding Name}"
                                                    FontSize="11"
                                                    TextAlignment="Center"

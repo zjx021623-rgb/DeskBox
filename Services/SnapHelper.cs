@@ -11,26 +11,54 @@ public readonly record struct SnapGuideLine(double X1, double Y1, double X2, dou
 
 public sealed class SnapSession
 {
+    private readonly BoxWindow _current;
     private readonly double _width;
     private readonly double _height;
     private readonly Rect _workArea;
+    private readonly List<Rect> _allWorkAreas;
+    private readonly Rect _virtualWorkArea;
     private readonly List<Rect> _otherRects = new();
     private readonly List<(double Target, SnapGuideLine Guide)> _xTargets = new();
     private readonly List<(double Target, SnapGuideLine Guide)> _yTargets = new();
 
     public SnapSession(BoxWindow current, IEnumerable<BoxWindow> allBoxes)
     {
+        _current = current;
         var selfRect = SnapHelper.GetBoxRenderRect(current);
         _width = selfRect.Width;
         _height = selfRect.Height;
         _workArea = SnapHelper.GetWorkAreaDipForWindow(current, selfRect.Left + _width / 2, selfRect.Top + _height / 2);
+        _allWorkAreas = SnapHelper.GetAllMonitorWorkAreasDip(current);
 
-        _xTargets.Add((_workArea.Left + SnapHelper.ScreenMargin, new SnapGuideLine(_workArea.Left + SnapHelper.ScreenMargin, _workArea.Top, _workArea.Left + SnapHelper.ScreenMargin, _workArea.Bottom)));
-        _xTargets.Add((_workArea.Left + SnapHelper.ScreenLeftMargin, new SnapGuideLine(_workArea.Left + SnapHelper.ScreenLeftMargin, _workArea.Top, _workArea.Left + SnapHelper.ScreenLeftMargin, _workArea.Bottom)));
-        _xTargets.Add((_workArea.Right - SnapHelper.ScreenMargin - _width, new SnapGuideLine(_workArea.Right - SnapHelper.ScreenMargin, _workArea.Top, _workArea.Right - SnapHelper.ScreenMargin, _workArea.Bottom)));
+        if (_allWorkAreas.Count > 0)
+        {
+            double minL = double.MaxValue, minT = double.MaxValue, maxR = double.MinValue, maxB = double.MinValue;
+            foreach (var wa in _allWorkAreas)
+            {
+                minL = Math.Min(minL, wa.Left);
+                minT = Math.Min(minT, wa.Top);
+                maxR = Math.Max(maxR, wa.Right);
+                maxB = Math.Max(maxB, wa.Bottom);
 
-        _yTargets.Add((_workArea.Top + SnapHelper.ScreenMargin, new SnapGuideLine(_workArea.Left, _workArea.Top + SnapHelper.ScreenMargin, _workArea.Right, _workArea.Top + SnapHelper.ScreenMargin)));
-        _yTargets.Add((_workArea.Bottom - SnapHelper.ScreenMargin - _height, new SnapGuideLine(_workArea.Left, _workArea.Bottom - SnapHelper.ScreenMargin, _workArea.Right, _workArea.Bottom - SnapHelper.ScreenMargin)));
+                _xTargets.Add((wa.Left + SnapHelper.ScreenMargin, new SnapGuideLine(wa.Left + SnapHelper.ScreenMargin, wa.Top, wa.Left + SnapHelper.ScreenMargin, wa.Bottom)));
+                _xTargets.Add((wa.Left + SnapHelper.ScreenLeftMargin, new SnapGuideLine(wa.Left + SnapHelper.ScreenLeftMargin, wa.Top, wa.Left + SnapHelper.ScreenLeftMargin, wa.Bottom)));
+                _xTargets.Add((wa.Right - SnapHelper.ScreenMargin - _width, new SnapGuideLine(wa.Right - SnapHelper.ScreenMargin, wa.Top, wa.Right - SnapHelper.ScreenMargin, wa.Bottom)));
+
+                _yTargets.Add((wa.Top + SnapHelper.ScreenMargin, new SnapGuideLine(wa.Left, wa.Top + SnapHelper.ScreenMargin, wa.Right, wa.Top + SnapHelper.ScreenMargin)));
+                _yTargets.Add((wa.Bottom - SnapHelper.ScreenMargin - _height, new SnapGuideLine(wa.Left, wa.Bottom - SnapHelper.ScreenMargin, wa.Right, wa.Bottom - SnapHelper.ScreenMargin)));
+            }
+            _virtualWorkArea = new Rect(minL, minT, Math.Max(1, maxR - minL), Math.Max(1, maxB - minT));
+        }
+        else
+        {
+            _virtualWorkArea = _workArea;
+            _xTargets.Add((_workArea.Left + SnapHelper.ScreenMargin, new SnapGuideLine(_workArea.Left + SnapHelper.ScreenMargin, _workArea.Top, _workArea.Left + SnapHelper.ScreenMargin, _workArea.Bottom)));
+            _xTargets.Add((_workArea.Left + SnapHelper.ScreenLeftMargin, new SnapGuideLine(_workArea.Left + SnapHelper.ScreenLeftMargin, _workArea.Top, _workArea.Left + SnapHelper.ScreenLeftMargin, _workArea.Bottom)));
+            _xTargets.Add((_workArea.Right - SnapHelper.ScreenMargin - _width, new SnapGuideLine(_workArea.Right - SnapHelper.ScreenMargin, _workArea.Top, _workArea.Right - SnapHelper.ScreenMargin, _workArea.Bottom)));
+
+            _yTargets.Add((_workArea.Top + SnapHelper.ScreenMargin, new SnapGuideLine(_workArea.Left, _workArea.Top + SnapHelper.ScreenMargin, _workArea.Right, _workArea.Top + SnapHelper.ScreenMargin)));
+            _yTargets.Add((_workArea.Bottom - SnapHelper.ScreenMargin - _height, new SnapGuideLine(_workArea.Left, _workArea.Bottom - SnapHelper.ScreenMargin, _workArea.Right, _workArea.Bottom - SnapHelper.ScreenMargin)));
+        }
 
         foreach (var rect in SnapHelper.GetOtherBoxRects(current, allBoxes))
         {
@@ -44,18 +72,18 @@ public sealed class SnapSession
             double oCy = rect.Top + rect.Height / 2;
 
             // Left-to-Left, Right-to-Right, Center-to-Center
-            _xTargets.Add((oL, new SnapGuideLine(oL, Math.Min(oT, _workArea.Top), oL, Math.Max(oB, _workArea.Bottom))));
-            _xTargets.Add((oR - _width, new SnapGuideLine(oR, Math.Min(oT, _workArea.Top), oR, Math.Max(oB, _workArea.Bottom))));
-            _xTargets.Add((oCx - _width / 2, new SnapGuideLine(oCx, Math.Min(oT, _workArea.Top), oCx, Math.Max(oB, _workArea.Bottom))));
+            _xTargets.Add((oL, new SnapGuideLine(oL, Math.Min(oT, _virtualWorkArea.Top), oL, Math.Max(oB, _virtualWorkArea.Bottom))));
+            _xTargets.Add((oR - _width, new SnapGuideLine(oR, Math.Min(oT, _virtualWorkArea.Top), oR, Math.Max(oB, _virtualWorkArea.Bottom))));
+            _xTargets.Add((oCx - _width / 2, new SnapGuideLine(oCx, Math.Min(oT, _virtualWorkArea.Top), oCx, Math.Max(oB, _virtualWorkArea.Bottom))));
 
             // Bento 14px gap (right of other, left of other)
             _xTargets.Add((oR + SnapHelper.BentoGap, new SnapGuideLine(oR + SnapHelper.BentoGap, oT, oR + SnapHelper.BentoGap, oB)));
             _xTargets.Add((oL - SnapHelper.BentoGap - _width, new SnapGuideLine(oL - SnapHelper.BentoGap, oT, oL - SnapHelper.BentoGap, oB)));
 
             // Top-to-Top, Bottom-to-Bottom, Center-to-Center
-            _yTargets.Add((oT, new SnapGuideLine(Math.Min(oL, _workArea.Left), oT, Math.Max(oR, _workArea.Right), oT)));
-            _yTargets.Add((oB - _height, new SnapGuideLine(Math.Min(oL, _workArea.Left), oB, Math.Max(oR, _workArea.Right), oB)));
-            _yTargets.Add((oCy - _height / 2, new SnapGuideLine(Math.Min(oL, _workArea.Left), oCy, Math.Max(oR, _workArea.Right), oCy)));
+            _yTargets.Add((oT, new SnapGuideLine(Math.Min(oL, _virtualWorkArea.Left), oT, Math.Max(oR, _virtualWorkArea.Right), oT)));
+            _yTargets.Add((oB - _height, new SnapGuideLine(Math.Min(oL, _virtualWorkArea.Left), oB, Math.Max(oR, _virtualWorkArea.Right), oB)));
+            _yTargets.Add((oCy - _height / 2, new SnapGuideLine(Math.Min(oL, _virtualWorkArea.Left), oCy, Math.Max(oR, _virtualWorkArea.Right), oCy)));
 
             // Bento 14px gap (below other, above other)
             _yTargets.Add((oB + SnapHelper.BentoGap, new SnapGuideLine(oL, oB + SnapHelper.BentoGap, oR, oB + SnapHelper.BentoGap)));
@@ -65,204 +93,140 @@ public sealed class SnapSession
 
     public Rect WorkArea => _workArea;
 
-    public (double Left, double Top, SnapGuideLine? GuideX, SnapGuideLine? GuideY) Snap(
+    public (double Left, double Top, SnapGuideLine? GuideX, SnapGuideLine? GuideY, bool IsOverlapping, Rect TargetWorkArea) Snap(
         double desiredLeft,
-        double desiredTop,
-        double currentLeft,
-        double currentTop)
+        double desiredTop)
     {
         var (snappedX, guideX) = FindBest(desiredLeft, _xTargets);
         var (snappedY, guideY) = FindBest(desiredTop, _yTargets);
 
-        snappedX = ClampToWorkAreaX(snappedX);
-        snappedY = ClampToWorkAreaY(snappedY);
+        var targetWa = SnapHelper.GetWorkAreaDipForWindow(_current, snappedX + _width / 2, snappedY + _height / 2);
 
-        var activeObstacles = new List<Rect>();
-        var preOverlapping = new List<(Rect Obstacle, double CurrentArea)>();
-        var currentInflated = new Rect(
-            currentLeft - SnapHelper.MinBoxGap,
-            currentTop - SnapHelper.MinBoxGap,
-            _width + SnapHelper.MinBoxGap * 2,
-            _height + SnapHelper.MinBoxGap * 2);
+        if (_allWorkAreas.Count <= 1)
+        {
+            snappedX = ClampToWorkAreaX(snappedX, targetWa);
+            snappedY = ClampToWorkAreaY(snappedY, targetWa);
+        }
+        else
+        {
+            // Multi-monitor: allow crossing screen seams smoothly, keep center within virtual desktop envelope
+            snappedX = Math.Max(_virtualWorkArea.Left - _width / 2, Math.Min(_virtualWorkArea.Right - _width / 2, snappedX));
+            snappedY = Math.Max(_virtualWorkArea.Top, Math.Min(_virtualWorkArea.Bottom - _height / 2, snappedY));
+        }
 
+        bool overlapping = IsColliding(snappedX, snappedY);
+        return (snappedX, snappedY, guideX, guideY, overlapping, targetWa);
+    }
+
+    public (double Left, double Top) ResolveDropPosition(
+        double dropLeft,
+        double dropTop,
+        double dragStartLeft,
+        double dragStartTop)
+    {
+        var targetWa = SnapHelper.GetWorkAreaDipForWindow(_current, dropLeft + _width / 2, dropTop + _height / 2);
+        double clampedDropX = ClampToWorkAreaX(dropLeft, targetWa);
+        double clampedDropY = ClampToWorkAreaY(dropTop, targetWa);
+
+        if (!IsColliding(clampedDropX, clampedDropY))
+            return (Math.Round(clampedDropX), Math.Round(clampedDropY));
+
+        var candidates = new List<(double X, double Y)>();
+
+        // 1. Prefer Bento 14px & MinBoxGap 10px positions adjacent to other boxes
         foreach (var obs in _otherRects)
         {
-            double area = GetIntersectionArea(currentInflated, obs);
-            if (area > 0.5)
-                preOverlapping.Add((obs, area));
-            else
-                activeObstacles.Add(obs);
-        }
-
-        double finalX = snappedX;
-        double finalY = snappedY;
-
-        if (!IsValidPosition(finalX, finalY, activeObstacles, preOverlapping))
-        {
-            // Strategy 1: Clamp X along currentTop, then clamp Y along new X
-            double x1 = ClampAxisX(currentLeft, snappedX, currentTop, activeObstacles, preOverlapping);
-            double y1 = ClampAxisY(currentTop, snappedY, x1, activeObstacles, preOverlapping);
-
-            // Strategy 2: Clamp Y along currentLeft, then clamp X along new Y
-            double y2 = ClampAxisY(currentTop, snappedY, currentLeft, activeObstacles, preOverlapping);
-            double x2 = ClampAxisX(currentLeft, snappedX, y2, activeObstacles, preOverlapping);
-
-            bool ok1 = IsValidPosition(x1, y1, activeObstacles, preOverlapping);
-            bool ok2 = IsValidPosition(x2, y2, activeObstacles, preOverlapping);
-
-            if (ok1 && ok2)
+            double[] xs =
             {
-                double dist1 = (x1 - snappedX) * (x1 - snappedX) + (y1 - snappedY) * (y1 - snappedY);
-                double dist2 = (x2 - snappedX) * (x2 - snappedX) + (y2 - snappedY) * (y2 - snappedY);
-                if (dist1 <= dist2)
+                clampedDropX,
+                obs.Left,
+                obs.Right - _width,
+                obs.Left - SnapHelper.BentoGap - _width,
+                obs.Right + SnapHelper.BentoGap,
+                obs.Left - SnapHelper.MinBoxGap - _width,
+                obs.Right + SnapHelper.MinBoxGap
+            };
+            double[] ys =
+            {
+                clampedDropY,
+                obs.Top,
+                obs.Bottom - _height,
+                obs.Top - SnapHelper.BentoGap - _height,
+                obs.Bottom + SnapHelper.BentoGap,
+                obs.Top - SnapHelper.MinBoxGap - _height,
+                obs.Bottom + SnapHelper.MinBoxGap
+            };
+
+            foreach (var x in xs)
+            {
+                foreach (var y in ys)
                 {
-                    finalX = x1;
-                    finalY = y1;
-                }
-                else
-                {
-                    finalX = x2;
-                    finalY = y2;
+                    candidates.Add((ClampToWorkAreaX(x, targetWa), ClampToWorkAreaY(y, targetWa)));
                 }
             }
-            else if (ok1)
+        }
+
+        // 2. Fallback coarse grid across the target screen's WorkArea
+        double maxX = Math.Max(targetWa.Left, targetWa.Right - _width);
+        double maxY = Math.Max(targetWa.Top, targetWa.Bottom - _height);
+        for (double y = targetWa.Top + SnapHelper.ScreenMargin; y <= maxY + 0.5; y += 24)
+        {
+            for (double x = targetWa.Left + SnapHelper.ScreenMargin; x <= maxX + 0.5; x += 24)
             {
-                finalX = x1;
-                finalY = y1;
-            }
-            else if (ok2)
-            {
-                finalX = x2;
-                finalY = y2;
-            }
-            else
-            {
-                finalX = currentLeft;
-                finalY = currentTop;
+                candidates.Add((ClampToWorkAreaX(x, targetWa), ClampToWorkAreaY(y, targetWa)));
             }
         }
 
-        if (Math.Abs(finalX - snappedX) > 0.5) guideX = null;
-        if (Math.Abs(finalY - snappedY) > 0.5) guideY = null;
+        double bestX = clampedDropX;
+        double bestY = clampedDropY;
+        double bestDistSq = double.MaxValue;
+        bool found = false;
 
-        return (finalX, finalY, guideX, guideY);
-    }
-
-    private double ClampToWorkAreaX(double x) =>
-        Math.Max(_workArea.Left, Math.Min(_workArea.Right - _width, x));
-
-    private double ClampToWorkAreaY(double y) =>
-        Math.Max(_workArea.Top, Math.Min(_workArea.Bottom - _height, y));
-
-    private double ClampAxisX(
-        double startX,
-        double targetX,
-        double fixedY,
-        List<Rect> activeObstacles,
-        List<(Rect Obstacle, double CurrentArea)> preOverlapping)
-    {
-        if (Math.Abs(targetX - startX) < 0.1)
-            return startX;
-
-        double clamped = ClampToWorkAreaX(targetX);
-        const double eps = 0.5;
-
-        foreach (var obs in activeObstacles)
+        foreach (var (cx, cy) in candidates)
         {
-            if (fixedY >= obs.Bottom + SnapHelper.MinBoxGap - eps ||
-                fixedY + _height <= obs.Top - SnapHelper.MinBoxGap + eps)
+            if (IsColliding(cx, cy))
                 continue;
 
-            if (targetX > startX && startX + _width <= obs.Left - SnapHelper.MinBoxGap + eps)
+            double dx = cx - clampedDropX;
+            double dy = cy - clampedDropY;
+            double distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq)
             {
-                clamped = Math.Min(clamped, obs.Left - SnapHelper.MinBoxGap - _width);
-            }
-            else if (targetX < startX && startX >= obs.Right + SnapHelper.MinBoxGap - eps)
-            {
-                clamped = Math.Max(clamped, obs.Right + SnapHelper.MinBoxGap);
-            }
-        }
-
-        if (!IsValidPosition(clamped, fixedY, activeObstacles, preOverlapping))
-            return startX;
-
-        return clamped;
-    }
-
-    private double ClampAxisY(
-        double startY,
-        double targetY,
-        double fixedX,
-        List<Rect> activeObstacles,
-        List<(Rect Obstacle, double CurrentArea)> preOverlapping)
-    {
-        if (Math.Abs(targetY - startY) < 0.1)
-            return startY;
-
-        double clamped = ClampToWorkAreaY(targetY);
-        const double eps = 0.5;
-
-        foreach (var obs in activeObstacles)
-        {
-            if (fixedX >= obs.Right + SnapHelper.MinBoxGap - eps ||
-                fixedX + _width <= obs.Left - SnapHelper.MinBoxGap + eps)
-                continue;
-
-            if (targetY > startY && startY + _height <= obs.Top - SnapHelper.MinBoxGap + eps)
-            {
-                clamped = Math.Min(clamped, obs.Top - SnapHelper.MinBoxGap - _height);
-            }
-            else if (targetY < startY && startY >= obs.Bottom + SnapHelper.MinBoxGap - eps)
-            {
-                clamped = Math.Max(clamped, obs.Bottom + SnapHelper.MinBoxGap);
+                bestDistSq = distSq;
+                bestX = cx;
+                bestY = cy;
+                found = true;
             }
         }
 
-        if (!IsValidPosition(fixedX, clamped, activeObstacles, preOverlapping))
-            return startY;
+        if (found)
+            return (Math.Round(bestX), Math.Round(bestY));
 
-        return clamped;
+        // 3. No free space available in target WorkArea: safely revert to drag start position
+        var startWa = SnapHelper.GetWorkAreaDipForWindow(_current, dragStartLeft + _width / 2, dragStartTop + _height / 2);
+        return (Math.Round(ClampToWorkAreaX(dragStartLeft, startWa)), Math.Round(ClampToWorkAreaY(dragStartTop, startWa)));
     }
 
-    private bool IsValidPosition(
-        double x,
-        double y,
-        List<Rect> activeObstacles,
-        List<(Rect Obstacle, double CurrentArea)> preOverlapping)
+    private double ClampToWorkAreaX(double x, Rect workArea) =>
+        Math.Max(workArea.Left, Math.Min(workArea.Right - _width, x));
+
+    private double ClampToWorkAreaY(double y, Rect workArea) =>
+        Math.Max(workArea.Top, Math.Min(workArea.Bottom - _height, y));
+
+    private bool IsColliding(double x, double y)
     {
         const double eps = 0.5;
-        foreach (var obs in activeObstacles)
+        foreach (var obs in _otherRects)
         {
             if (x < obs.Right + SnapHelper.MinBoxGap - eps &&
                 x + _width > obs.Left - SnapHelper.MinBoxGap + eps &&
                 y < obs.Bottom + SnapHelper.MinBoxGap - eps &&
                 y + _height > obs.Top - SnapHelper.MinBoxGap + eps)
             {
-                return false;
+                return true;
             }
         }
-
-        if (preOverlapping.Count > 0)
-        {
-            var candidateInflated = new Rect(
-                x - SnapHelper.MinBoxGap,
-                y - SnapHelper.MinBoxGap,
-                _width + SnapHelper.MinBoxGap * 2,
-                _height + SnapHelper.MinBoxGap * 2);
-            foreach (var (obs, curArea) in preOverlapping)
-            {
-                if (GetIntersectionArea(candidateInflated, obs) > curArea + 1.0)
-                    return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static double GetIntersectionArea(Rect a, Rect b)
-    {
-        var inter = Rect.Intersect(a, b);
-        return inter.IsEmpty ? 0 : inter.Width * inter.Height;
+        return false;
     }
 
     private static (double Value, SnapGuideLine? Guide) FindBest(double desired, List<(double Target, SnapGuideLine Guide)> targets)
@@ -298,9 +262,9 @@ public static class SnapHelper
     {
         double w = box.ActualWidth > 0 ? box.ActualWidth : box.Width;
         double h = box.Category.IsCollapsed
-            ? 40.0
+            ? 38.0
             : (box.ActualHeight > 0 ? box.ActualHeight : box.Height);
-        return new Rect(box.Left, box.Top, Math.Max(200, w), Math.Max(40, h));
+        return new Rect(box.Left, box.Top, Math.Max(200, w), Math.Max(38, h));
     }
 
     public static List<Rect> GetOtherBoxRects(BoxWindow current, IEnumerable<BoxWindow> allBoxes)
@@ -381,7 +345,7 @@ public static class SnapHelper
             }
             else if (!isTopEdge && obs.Top >= fixedEdgeY + minHeight - eps)
             {
-                double curH = current.Category.IsCollapsed ? 40.0 : (current.ActualHeight > 0 ? current.ActualHeight : current.Height);
+                double curH = current.Category.IsCollapsed ? 38.0 : (current.ActualHeight > 0 ? current.ActualHeight : current.Height);
                 if (current.Top + curH <= obs.Top - MinBoxGap + eps)
                     clamped = Math.Min(clamped, obs.Top - MinBoxGap);
             }
@@ -429,6 +393,51 @@ public static class SnapHelper
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT lpPoint);
+
+    private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
+
+    public static List<Rect> GetAllMonitorWorkAreasDip(Visual visual)
+    {
+        var source = PresentationSource.FromVisual(visual);
+        Matrix fromDevice = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+
+        var areas = new List<Rect>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr _, ref RECT _, IntPtr _) =>
+        {
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(hMonitor, ref mi))
+            {
+                var topLeft = fromDevice.Transform(new Point(mi.rcWork.Left, mi.rcWork.Top));
+                var bottomRight = fromDevice.Transform(new Point(mi.rcWork.Right, mi.rcWork.Bottom));
+                areas.Add(new Rect(topLeft, bottomRight));
+            }
+            return true;
+        }, IntPtr.Zero);
+        return areas;
+    }
+
+    public static string GetDisplayLayoutSignature()
+    {
+        var parts = new List<string>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr _, ref RECT _, IntPtr _) =>
+        {
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(hMonitor, ref mi))
+            {
+                parts.Add($"M[{mi.rcMonitor.Left},{mi.rcMonitor.Top},{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}]W[{mi.rcWork.Left},{mi.rcWork.Top},{mi.rcWork.Right},{mi.rcWork.Bottom}]");
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        parts.Sort(StringComparer.Ordinal);
+        var primaryWa = SystemParameters.WorkArea;
+        parts.Add($"PWA[{primaryWa.Left:F0},{primaryWa.Top:F0},{primaryWa.Width:F0},{primaryWa.Height:F0}]");
+        return string.Join("|", parts);
+    }
 
     public static Point GetCursorDipPosition(Visual visual)
     {

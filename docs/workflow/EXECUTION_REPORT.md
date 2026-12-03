@@ -1,56 +1,65 @@
 # DeskBox 版本执行报告（EXECUTION_REPORT）
 
-> 本文件由「项目总管（总调度官）」在每轮版本打包验收完成后维护，供「架构与版本规划师」作为下一版规划输入。
+> 本文件由「项目总管（总调度官）」维护，供「架构与版本规划师」与用户验收参考。
 
 ---
 
-## 1. 实际完成版本与产物信息
+## 1. 实际完成版本、阶段状态与产物信息
 
-- **完成版本**：`v0.9.2-beta.2`（含 `v0.9.2-beta` 全量交付、`v0.9.2-beta.1` 区块防碰撞热修复及 `v0.9.2-beta.2` GitHub Releases 在线自更新；`AssemblyVersion` / `FileVersion`：`0.9.2.2`）
-- **发布日期**：`2026-12-03`
-- **构建与依赖纯度**：`Release` 单文件自包含发布 `0 Error / 0 Warning`，未引入 `System.Windows.Forms` 或任何第三方 NuGet 依赖。
-- **交付产物明细**：
-  - `release\DeskBox-v0.9.2-beta.2-win-x64\DeskBox.exe`：`65,208,699` 字节（`62.19 MB`）
-  - `release\DeskBox-v0.9.2-beta.2-win-x64\使用说明.txt`：`2,917` 字节
-  - `release\DeskBox-v0.9.2-beta.2-win-x64.zip`：`59,714,513` 字节（`56.95 MB`）
-  - 桌面同步覆盖：`E:\Users\lll\Desktop\DeskBox.exe`（`65,208,699` 字节）
-  - （前序 `v0.9.2-beta` 与 `v0.9.2-beta.1` 产物仍保留在 `release\`）
-
----
-
-## 2. 已完成项与未完成 / 延期项
-
-### 已完成项（对照 `docs/workflow/CURRENT_PLAN.md` 100% 达成）
-1. **极简图形化设置窗口（`Views/SettingsWindow.xaml` / `.cs`）**：
-   - `740×520` 无边框深色毛玻璃双 Tab 设置窗（「常规与忽略名单」「分类与规则」），使用 `WindowStartupLocation.CenterScreen`，不设置 `BoxWindow` 为 `Owner`，不设置 `HWND_BOTTOM` / `WS_EX_TOOLWINDOW`，支持标题栏拖拽与 `Esc` 无副作用取消。
-   - 维护 `_settingsWindow` 单例引用，托盘菜单与 `BoxWindow` 右键菜单均已接入入口。
-2. **自定义分类与规则可视化编辑**：
-   - 支持新建分类、编辑显示名称（非空/非空白校验）、10 色板强调色选择、后缀与关键词配置（`ParseExtensions` / `ParseKeywords` 规范化与去重）、上下调整匹配优先级、删除自定义分类。
-   - 严格保护 `IsFallback` / `IsFolderCategory` 不可删除，已有分类 `FolderName` 只读不可改，删除自定义分类仅移除配置与窗口，磁盘文件 100% 保留。
-   - 新建分类通过 `GenerateUniqueFolderName` 与 `AssignNewCategoryPosition` 错开排布避免重叠。
-3. **忽略名单与常规开关管理**：
-   - 可视化增删 `IgnoredNames` 并支持恢复默认（`DeskBox.lnk`、`DeskBox.exe` 始终受硬编码保护）。
-   - 集中管理 `AutoWatch`、`MoveFolders`、`LockLayout`、`开机自启`，只读展示 `RootFolder` 并提供「打开目录」与「打开 config.json」快捷入口。
-4. **热重载与状态隔离**：
-   - 使用独立编辑态隔离内存 `_config`，保存时按 `CategoryConfig.Id` 匹配回写并保留 `Left`/`Top`/`Width`/`Height`/`IsCollapsed`/`SortMode`/`FolderName`/`IsFallback`/`IsFolderCategory`，同步自启注册表后调用 `ReloadConfiguration()`（不自动触发 `OrganizeDesktopNow()`）。
-   - 修正 `ConfigService.Load()` 中 `games` 分类仅在 `LayoutVersion < 3` 时迁移补回，防止用户删除后复活，并保留 `EnsureFallbackCategory` 保底校验。
-
-### 未完成 / 延期项
-- **无**（本轮 `CURRENT_PLAN.md` 全部目标与验收项均已通过审查并交付）。
+- **目标版本**：`v0.9.3-beta.2`（`AssemblyVersion` / `FileVersion`：`0.9.3.2`，UI 质感精修与紧凑排版；包含 `v0.9.3-beta`、`v0.9.3-beta.1` 与 `v0.9.3-beta.2` 全部累计升级）
+- **当前阶段**：**已正式发布（Code Reviewer v2 门禁 `0 P0 且 0 P1` 通过、桌面覆盖部署、`release\DeskBox-v0.9.3-beta.2-win-x64.zip` 打包、GitHub 提交打标与正式 Release 发布均已完成）**
+- **日期**：`2026-12-03`
+- **构建与依赖纯度**：`Release` 单文件自包含发布 **0 Error / 0 Warning**，未引入 `System.Windows.Forms` 或任何第三方 NuGet 依赖。
+- **发布产物明细**：
+  - `release\DeskBox-v0.9.3-beta.2-win-x64\DeskBox.exe`：`65,234,898` 字节（`62.21 MB`）
+  - `release\DeskBox-v0.9.3-beta.2-win-x64\使用说明.txt`：`4,090` 字节
+  - `release\DeskBox-v0.9.3-beta.2-win-x64.zip`：`59,741,870` 字节（`56.97 MB`，兼容 `UpdateService` 自动更新解包）
+  - 桌面同步覆盖：`E:\Users\lll\Desktop\DeskBox.exe`（`65,234,898` 字节 / `62.21 MB`，时间戳 `2026-12-03 20:52:17`）
+  - Git Tag & GitHub Release：`v0.9.3-beta.2`（`https://github.com/zjx021623-rgb/DeskBox/releases/tag/v0.9.3-beta.2`）
 
 ---
 
-## 3. 与原规划的架构偏差及原因
+## 2. 后台内存与运行实测对比
 
-- **无架构偏差**：严格遵循 `CURRENT_PLAN.md` 的克制范围声明——未修改 `Models/AppConfig.cs` 持久化 Schema（保持 100% 向后兼容），未开放 `RootFolder` 修改，未修改 `docs/workflow/CURRENT_PLAN.md`。
+在同机（Windows 11 Build 26300）实测各版本启动与静息常驻内存：
+
+| 版本 / 状态 | 进程 WorkingSet（工作集） | PrivateMemory（专用内存） | 备注 |
+| --- | --- | --- | --- |
+| `v0.9.2-beta.3`（升级前基线，PID `37728`） | `227.0 MB` | `156.2 MB` | 上一代正式版稳定驻留 |
+| `v0.9.3-beta`（启动 4s / 10s 常态） | `5.6 MB` / `41.1 MB` | `180.3 MB` / `183.4 MB` | 引入内存瘦身与图标缓存清理 |
+| `v0.9.3-beta.1`（启动 4s / 10s 常态） | `7.2 MB` / `41.9 MB` | `169.2 MB` / `171.9 MB` | 6s 静息 CPU 增量 `0.125s` |
+| `v0.9.3-beta.2`（启动 4s，PID `32848`） | **`13.3 MB`** | **`180.0 MB`** | Win11 原生 DWM 圆角+矢量控件初始化裁剪后 |
+| `v0.9.3-beta.2`（启动 10s 稳定常态） | **`49.4 MB`** | **`182.5 MB`** | `HasExited=False`，6s 静息 CPU 增量仅 `0.141s` |
+
+- **实测结论**：
+  - **内存对比**：切换到 Win11 DWM 原生抗锯齿圆角与补全设置页下拉控件样式后，10 秒稳定工作集为 **`49.4 MB`**，较 `v0.9.2-beta.3` 基线（`227.0 MB`）大幅下降 **`78.2%`**；6 秒静息 CPU 增量仅 **`0.141s`**，无常驻空转消耗。
+  - **拖动与交互流畅度**：`BoxWindow` 拖拽标题栏及八向边缘缩放期间通过 `GlassEffectHelper.SetDragDegraded(this, true)` 临时降级 Acrylic 合成开销，松手即恢复。
 
 ---
 
-## 4. 遗留技术债与下一版（`v0.9.3-beta`）建议
+## 3. 已完成项与 Code Reviewer v2 审查闭环
 
-1. **后台内存占用偏高优化（实测观察）**：
-   - `v0.9.1-beta` 实测后台驻留内存约 `605 MB`（`WorkingSet`），主要受 7 个 `AllowsTransparency="True"` WPF 分层窗口与图标缓存影响；建议在 `v0.9.3-beta` 纳入内存剖析与优化（如限制图标解码尺寸、列表虚拟化、隐藏时释放渲染缓存等）。
-2. **全局热键与全屏游戏（如 PUBG）冲突规避**：
-   - 当前硬编码全局热键 `Alt+Space` 与部分游戏操作（如 PUBG 自由视角 `Alt` + 跳跃 `Space`）存在冲突风险，建议在后续版本增加「热键可配置 / 托盘暂停热键」或配合 `v0.9.4-beta` 游戏模式自动注销热键。
-3. **数据目录路径收敛（为 `v1.0.0` 便携版铺路）**：
-   - 当前 `Services/LogService.cs` 仍独立拼接 `%AppData%\DeskBox`，而其余服务读取 `ConfigService.AppDataDir`；建议后续统一收敛至公共路径解析，便于 `v1.0.0` 便携版切换至同级 `Data\` 目录。
+1. **图标去方框化 + 紧凑 3 列网格排版（`Views/BoxWindow.xaml`, `Views/BoxWindow.xaml.cs`）**：
+   - 彻底移除图标背后常驻的灰底方框与边框（常态 `Background="Transparent"`），仅在鼠标悬停时显示 `CornerRadius="10"` 柔和圆角高亮（`ItemHoverBrush`）与 `1.06x` + `-1.5px` 微上浮动画（`140ms CubicEase EaseOut`）。
+   - 单元收紧至 `Width="68" Height="82"`、`Margin="1,2"`、`Padding="3,4"`，图标尺寸 `34×34`，文件名 `TextBlock` 设为 `FontSize="11"`、`MaxHeight="30"`、`LineHeight="14"`，窄框（`240~280px`）可稳排 3 列且两行中文标题完整不截断；移除了旧的 `IconTileBrush`/`IconTileBorderBrush` 资源切换逻辑。
+2. **彻底消除圆角像素锯齿与双圈重影（`Services/GlassEffectHelper.cs` & 全 6 窗口 XAML）**：
+   - 全仓库彻底删除 `CreateRoundRectRgn` 与 `SetWindowRgn` GDI 硬裁剪逻辑（全局检索 0 残留）。
+   - 在 Win11（`Environment.OSVersion.Version.Build >= 22000`）上通过 `DwmSetWindowAttribute` 启用 `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND`（8px 原生抗锯齿圆角）并设置 `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`（`0xFFFFFFFE`）抑制系统外边框线，同时仅在 Win11 下启用 `ACCENT_ENABLE_ACRYLICBLURBEHIND`（Win10 优雅退化为纯抗锯齿 WPF 磨砂）。
+   - 统一 `BoxWindow`（含折叠态 `CornerRadius(8)` 与展开态 `CornerRadius(8,8,0,0)` 切换）、`SettingsWindow`、`OnboardingWindow`、`RenameDialog`、`RestoreConfirmDialog`、`UpdateWindow` 全部 6 个窗口的 `RootBorder` 与内层高光边为 `CornerRadius="8"`，消除 18px 与 8px 不一致引发的双圈弧线重影。
+3. **全控件精细化与消除原生穿帮/Emoji（`Styles/MacTheme.xaml`, `Views/SettingsWindow.xaml`, `Views/OnboardingWindow.xaml`）**：
+   - 新增 `MacComboBoxStyle` 与 `MacComboBoxItemStyle`，替换 `SettingsWindow` 中「选择要设置的分类区块」`AppearanceCategoryCombo` 为圆角深色磨砂下拉弹窗（`#EB1C1E26`、`CornerRadius="8"`、矢量箭头 `Path`）。
+   - 将 `SettingsWindow` 左侧 4 个导航项图标与 `OnboardingWindow` 3 张引导卡片图标全部替换为圆角彩色底块 + 白色单色矢量 `Path`，清除全部系统彩色 Emoji。
+   - 新增 `MacRowDividerStyle`（`Height="1"`、`Background="#10FFFFFF"`、`Margin="0,8"`），重构设置页为“左标题+右控件+细分割线”紧凑列表行；统一 `AppFontFamily` 与 `TextOptions.TextFormattingMode="Display"`；清理可见 UI 与对外文案中全部禁用词。
+4. **Code Reviewer v2 增量审查结果（`0 P0 且 0 P1` 放行）**：
+   - 核验全部 4 条验收标准完整调用链闭环，复测 4 类对抗场景（隐藏/折叠前置态、多屏跨屏拖放与工作区夹紧、连续「应用 -> 再编辑 -> 取消」回滚基准线同步、异步版本戳防竞态与 `SystemEvents.DisplaySettingsChanged` / `GuideOverlayWindow` 清理），未发现 P0 或 P1 缺陷。
+
+---
+
+## 4. 与原规划的架构偏差及原因
+
+1. **采用 Win11 `DWMWA_WINDOW_CORNER_PREFERENCE` (`DWMWCP_ROUND`) + `DWMWA_BORDER_COLOR` (`DWMWA_COLOR_NONE`) + `CornerRadius="8"` 统一标准**：
+   - **原因**：`DWMWCP_ROUND` 的系统原生抗锯齿圆角物理半径约为 `8px`，配合 `DWMWA_COLOR_NONE` 可彻底抑制 Win11 系统自带外框线；将全项目 6 窗口 `RootBorder` 与高光边对齐至 `CornerRadius="8"` 后，既获得硬件合成抗锯齿平滑边缘与系统级柔影，又避免 18px 与 8px 错位导致的双圈重影；在 Win10（Build < 22000）上通过 `IsWindows11OrLater` 守卫跳过 Win32 Acrylic，防止透明窗口出现矩形糊边。
+2. **`BoxWindow` 折叠态与顶栏高度统一保持 `38px`（`Views/BoxWindow.xaml`、`Views/BoxWindow.xaml.cs`、`Services/SnapHelper.cs`、`Services/ConfigService.cs`）**：
+   - **原因**：`38px` 落在规划推荐的 `36~38px` 区间内，且与 `SnapHelper.GetBoxRenderRect`、`SnapHelper.ClampResizeVertical` 和 `ConfigService.AssignNewCategoryPosition` 既有折叠碰撞计算高度完全一致，无需改动跨文件碰撞常量。
+3. **侧边栏与引导卡片圆角彩色矢量底块直接内联于 `Views/SettingsWindow.xaml` 与 `Views/OnboardingWindow.xaml`**：
+   - **原因**：两处图标底块尺寸略有差异（设置侧边栏 `20×20 / CornerRadius="5"`、引导卡片 `22×22 / CornerRadius="6"`），直接内联比额外抽象 XAML 样式模板更轻量直观；共用下拉框 `MacComboBoxStyle` 与列表细分割线 `MacRowDividerStyle` 则沉淀在 `Styles/MacTheme.xaml` 供复用。

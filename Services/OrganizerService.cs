@@ -72,6 +72,31 @@ public class OrganizerService : IDisposable
         return Path.Combine(_config.RootFolder, category.FolderName);
     }
 
+    public int CountItemsForCategory(CategoryConfig category)
+    {
+        var folder = GetCategoryFolder(category);
+        if (!Directory.Exists(folder))
+            return 0;
+
+        int count = 0;
+        try
+        {
+            var dirInfo = new DirectoryInfo(folder);
+            foreach (var entry in dirInfo.EnumerateFileSystemInfos())
+            {
+                if ((entry.Attributes & FileAttributes.Hidden) != 0 ||
+                    (entry.Attributes & FileAttributes.System) != 0)
+                    continue;
+                count++;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"CountItemsForCategory failed for '{folder}'", ex);
+        }
+        return count;
+    }
+
     public List<DesktopItem> GetItemsForCategory(CategoryConfig category)
     {
         var folder = GetCategoryFolder(category);

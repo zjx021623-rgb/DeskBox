@@ -13,9 +13,7 @@ public static class LogService
     private const long MaxLogBytes = 1024 * 1024; // 1 MB
     private static readonly object SyncRoot = new();
 
-    public static string LogDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "DeskBox");
+    public static string LogDirectory => ConfigService.DefaultAppDataDir;
 
     public static string LogPath { get; } = Path.Combine(LogDirectory, "deskbox.log");
 

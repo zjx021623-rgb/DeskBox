@@ -15,10 +15,8 @@ public partial class App : System.Windows.Application
 {
     private const string StartupRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "DeskBox";
-    private const string AppVersion = "v0.9.2-beta.3";
+    private const string AppVersion = "v0.9.3-beta.2";
     private const int HotkeyId = 0x4442; // 'DB'
-    private const uint MOD_ALT = 0x0001;
-    private const uint VK_SPACE = 0x20;
     private const int WM_HOTKEY = 0x0312;
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -26,6 +24,17 @@ public partial class App : System.Windows.Application
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+
+    private sealed class SettingsBaselineSnapshot
+    {
+        public bool BoxesVisible { get; init; }
+        public string BoxBackgroundColor { get; init; } = "#14151A";
+        public double BoxOpacity { get; init; } = 0.78;
+        public Dictionary<string, (string? BgColor, double? Opacity, double Left, double Top, double Width, double Height, bool IsCollapsed)> Categories { get; } = new(StringComparer.Ordinal);
+    }
 
     private Mutex? _singleInstanceMutex;
     private bool _ownsMutex;
@@ -35,10 +44,20 @@ public partial class App : System.Windows.Application
     private readonly List<BoxWindow> _boxWindows = new();
 
     private HwndSource? _hotkeySource;
+    private bool _isHotkeyRegistered;
+    private uint _registeredMods;
+    private uint _registeredKey;
+    private bool _isCapturingHotkey;
+
+    private string _lastDisplaySignature = string.Empty;
+    private DispatcherTimer? _displayChangeDebounceTimer;
+
     private TrayIconService? _trayIcon;
     private SettingsWindow? _settingsWindow;
+    private SettingsBaselineSnapshot? _settingsBaseline;
     private UpdateWindow? _updateWindow;
     private bool _isCheckingUpdate;
+    private int _globalVisibilityVersion;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -78,6 +97,9 @@ public partial class App : System.Windows.Application
         RegisterGlobalHotkey();
         SyncStartupPathIfEnabled();
 
+        _lastDisplaySignature = SnapHelper.GetDisplayLayoutSignature();
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+
         if (!_config.HasCompletedOnboarding)
         {
             var onboarding = new OnboardingWindow(_config.RootFolder);
@@ -104,6 +126,61 @@ public partial class App : System.Windows.Application
         }
 
         _ = CheckUpdatesOnStartupAsync();
+        _ = TrimMemoryAfterStartupAsync();
+    }
+
+    private static async Task TrimMemoryAfterStartupAsync()
+    {
+        await Task.Delay(2500);
+        TrimWorkingSetMemory();
+    }
+
+    private static void TrimWorkingSetMemory()
+    {
+        try
+        {
+            GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, new IntPtr(-1), new IntPtr(-1));
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("TrimWorkingSetMemory failed", ex);
+        }
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_displayChangeDebounceTimer == null)
+            {
+                _displayChangeDebounceTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(500)
+                };
+                _displayChangeDebounceTimer.Tick += DisplayChangeDebounceTimer_Tick;
+            }
+            _displayChangeDebounceTimer.Stop();
+            _displayChangeDebounceTimer.Start();
+        });
+    }
+
+    private void DisplayChangeDebounceTimer_Tick(object? sender, EventArgs e)
+    {
+        _displayChangeDebounceTimer?.Stop();
+
+        string newSignature = SnapHelper.GetDisplayLayoutSignature();
+        if (string.Equals(newSignature, _lastDisplaySignature, StringComparison.Ordinal))
+            return;
+
+        _lastDisplaySignature = newSignature;
+        LogService.Info($"Display layout changed ({newSignature}); re-applying default layout.");
+
+        _configService.ApplyDefaultLayout(_config);
+        SaveConfig();
+        foreach (var win in _boxWindows)
+            win.ApplyLayoutFromConfig();
+        _settingsBaseline = CaptureSettingsBaseline();
     }
 
     private async Task CheckUpdatesOnStartupAsync()
@@ -163,9 +240,20 @@ public partial class App : System.Windows.Application
             };
             _hotkeySource = new HwndSource(parameters);
             _hotkeySource.AddHook(HotkeyWndProc);
-            if (!RegisterHotKey(_hotkeySource.Handle, HotkeyId, MOD_ALT, VK_SPACE))
+
+            if (_config.EnableHotkey)
             {
-                LogService.Warn($"RegisterHotKey(Alt+Space) failed, Win32Error={Marshal.GetLastWin32Error()}");
+                uint mods = _config.HotkeyModifiers != 0 ? _config.HotkeyModifiers : HotkeyHelper.DefaultModifiers;
+                uint vk = _config.HotkeyKey != 0 ? _config.HotkeyKey : HotkeyHelper.DefaultKey;
+                if (TryRegisterWin32Hotkey(mods, vk))
+                {
+                    _registeredMods = mods;
+                    _registeredKey = vk;
+                }
+                else
+                {
+                    LogService.Warn($"RegisterHotKey({HotkeyHelper.FormatHotkey(mods, vk)}) failed on startup, Win32Error={Marshal.GetLastWin32Error()}");
+                }
             }
         }
         catch (Exception ex)
@@ -174,11 +262,87 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private bool TryRegisterWin32Hotkey(uint mods, uint vk)
+    {
+        if (_hotkeySource == null || mods == 0 || vk == 0)
+            return false;
+
+        if (RegisterHotKey(_hotkeySource.Handle, HotkeyId, mods | HotkeyHelper.MOD_NOREPEAT, vk) ||
+            RegisterHotKey(_hotkeySource.Handle, HotkeyId, mods, vk))
+        {
+            _isHotkeyRegistered = true;
+            return true;
+        }
+        return false;
+    }
+
+    private void UnregisterCurrentHotkey()
+    {
+        if (_hotkeySource != null && _isHotkeyRegistered)
+        {
+            UnregisterHotKey(_hotkeySource.Handle, HotkeyId);
+            _isHotkeyRegistered = false;
+        }
+    }
+
+    private bool TryUpdateHotkey(bool enable, uint newMods, uint newVk, out bool reverted)
+    {
+        reverted = false;
+        bool wasEnabled = _isHotkeyRegistered;
+        uint prevMods = _registeredMods;
+        uint prevVk = _registeredKey;
+
+        UnregisterCurrentHotkey();
+
+        if (!enable)
+        {
+            _config.EnableHotkey = false;
+            return true;
+        }
+
+        if (TryRegisterWin32Hotkey(newMods, newVk))
+        {
+            _registeredMods = newMods;
+            _registeredKey = newVk;
+            _config.EnableHotkey = true;
+            _config.HotkeyModifiers = newMods;
+            _config.HotkeyKey = newVk;
+            return true;
+        }
+
+        // Conflict: notify user and restore previous valid hotkey
+        reverted = true;
+        string requestedStr = HotkeyHelper.FormatHotkey(newMods, newVk);
+        if (wasEnabled && TryRegisterWin32Hotkey(prevMods, prevVk))
+        {
+            _config.EnableHotkey = true;
+            _config.HotkeyModifiers = prevMods;
+            _config.HotkeyKey = prevVk;
+            System.Windows.MessageBox.Show(
+                $"快捷键 {requestedStr} 已被系统或其他软件占用，已自动保留原有效快捷键 {HotkeyHelper.FormatHotkey(prevMods, prevVk)}。",
+                "DeskBox 快捷键冲突",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        else
+        {
+            _config.EnableHotkey = false;
+            System.Windows.MessageBox.Show(
+                $"快捷键 {requestedStr} 已被系统或其他软件占用，注册失败。",
+                "DeskBox 快捷键冲突",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
+        return false;
+    }
+
     private IntPtr HotkeyWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
         {
-            ToggleBoxesVisibility();
+            if (!_isCapturingHotkey)
+                ToggleBoxesVisibility();
             handled = true;
         }
         return IntPtr.Zero;
@@ -227,10 +391,17 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private string GetHotkeySuffix()
+    {
+        if (!_config.EnableHotkey || _config.HotkeyModifiers == 0 || _config.HotkeyKey == 0)
+            return string.Empty;
+        return $" ({HotkeyHelper.FormatHotkey(_config.HotkeyModifiers, _config.HotkeyKey)})";
+    }
+
     private void CreateTrayIcon()
     {
         _trayIcon = new TrayIconService(
-            $"DeskBox {AppVersion} - 极简桌面收纳 (Alt+Space)",
+            $"DeskBox {AppVersion} - 极简桌面收纳{GetHotkeySuffix()}",
             ToggleBoxesVisibility,
             BuildTrayMenuItems);
     }
@@ -286,7 +457,7 @@ public partial class App : System.Windows.Application
             TrayMenuItem.Separator(),
             new()
             {
-                Text = _config.BoxesVisible ? "隐藏所有收纳框 (Alt+Space)" : "显示所有收纳框 (Alt+Space)",
+                Text = _config.BoxesVisible ? $"隐藏所有收纳框{GetHotkeySuffix()}" : $"显示所有收纳框{GetHotkeySuffix()}",
                 OnClick = ToggleBoxesVisibility
             },
             new()
@@ -367,6 +538,107 @@ public partial class App : System.Windows.Application
         };
     }
 
+    private SettingsBaselineSnapshot CaptureSettingsBaseline()
+    {
+        var snap = new SettingsBaselineSnapshot
+        {
+            BoxesVisible = _config.BoxesVisible,
+            BoxBackgroundColor = _config.BoxBackgroundColor,
+            BoxOpacity = _config.BoxOpacity
+        };
+
+        foreach (var cat in _config.Categories)
+        {
+            snap.Categories[cat.Id] = (
+                cat.BackgroundColor,
+                cat.BackgroundOpacity,
+                cat.Left,
+                cat.Top,
+                cat.Width,
+                cat.Height,
+                cat.IsCollapsed);
+        }
+
+        return snap;
+    }
+
+    private void EnsurePreviewBoxesVisible()
+    {
+        if (_config.BoxesVisible)
+            return;
+
+        _globalVisibilityVersion++;
+        _config.BoxesVisible = true;
+        foreach (var win in _boxWindows)
+            win.AnimateShow();
+    }
+
+    private void PreviewSettingsAppearance(
+        string globalBg,
+        double globalOpacity,
+        Dictionary<string, (string? BgColor, double? Opacity)> perCatOverrides)
+    {
+        EnsurePreviewBoxesVisible();
+        _config.BoxBackgroundColor = globalBg;
+        _config.BoxOpacity = globalOpacity;
+
+        foreach (var cat in _config.Categories)
+        {
+            if (perCatOverrides.TryGetValue(cat.Id, out var ov))
+            {
+                cat.BackgroundColor = ov.BgColor;
+                cat.BackgroundOpacity = ov.Opacity;
+            }
+        }
+
+        foreach (var win in _boxWindows)
+            win.ApplyAppearance();
+    }
+
+    private void PreviewSettingsRelayout()
+    {
+        EnsurePreviewBoxesVisible();
+        _configService.ApplyDefaultLayout(_config);
+        foreach (var win in _boxWindows)
+            win.ApplyLayoutFromConfig();
+    }
+
+    private void RevertSettingsPreview()
+    {
+        if (_settingsBaseline == null)
+            return;
+
+        _config.BoxBackgroundColor = _settingsBaseline.BoxBackgroundColor;
+        _config.BoxOpacity = _settingsBaseline.BoxOpacity;
+
+        foreach (var cat in _config.Categories)
+        {
+            if (_settingsBaseline.Categories.TryGetValue(cat.Id, out var orig))
+            {
+                cat.BackgroundColor = orig.BgColor;
+                cat.BackgroundOpacity = orig.Opacity;
+                cat.Left = orig.Left;
+                cat.Top = orig.Top;
+                cat.Width = orig.Width;
+                cat.Height = orig.Height;
+                cat.IsCollapsed = orig.IsCollapsed;
+            }
+        }
+
+        if (!_settingsBaseline.BoxesVisible)
+        {
+            int ver = ++_globalVisibilityVersion;
+            _config.BoxesVisible = false;
+            HideBoxesWithMemoryTrim(ver);
+        }
+
+        foreach (var win in _boxWindows)
+        {
+            win.ApplyAppearance();
+            win.ApplyLayoutFromConfig();
+        }
+    }
+
     private void OpenSettingsWindow()
     {
         if (_settingsWindow != null)
@@ -378,15 +650,24 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        _settingsBaseline = CaptureSettingsBaseline();
         _settingsWindow = new SettingsWindow(
             _config,
             IsStartupEnabled(),
             ApplySettingsAndReload,
+            PreviewSettingsAppearance,
+            PreviewSettingsRelayout,
+            RevertSettingsPreview,
+            capturing => _isCapturingHotkey = capturing,
             () => OpenPathSafe(_config.RootFolder, createDir: true),
             () => OpenPathSafe(_configService.ConfigPath, createDir: false),
             HandleRestoreAllToDesktop,
             HandleRefreshAllIcons);
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Closed += (_, _) =>
+        {
+            _isCapturingHotkey = false;
+            _settingsWindow = null;
+        };
         _settingsWindow.Show();
         _settingsWindow.Activate();
     }
@@ -465,8 +746,10 @@ public partial class App : System.Windows.Application
         _updateWindow.Activate();
     }
 
-    private void ApplySettingsAndReload(SettingsSavePayload payload)
+    private SettingsApplyResult ApplySettingsAndReload(SettingsSavePayload payload)
     {
+        TryUpdateHotkey(payload.EnableHotkey, payload.HotkeyModifiers, payload.HotkeyKey, out bool hotkeyReverted);
+
         _config.AutoWatch = payload.AutoWatch;
         _config.MoveFolders = payload.MoveFolders;
         _config.LockLayout = payload.LockLayout;
@@ -518,11 +801,21 @@ public partial class App : System.Windows.Application
         SetStartupEnabled(payload.StartupEnabled);
         SaveConfig();
         ReloadConfiguration();
+        _settingsBaseline = CaptureSettingsBaseline();
 
         if (payload.OrganizeAfterSave)
             OrganizeAndNotify();
 
         LogService.Info("Settings saved and configuration reloaded.");
+
+        return new SettingsApplyResult
+        {
+            HotkeyReverted = hotkeyReverted,
+            EffectiveEnableHotkey = _config.EnableHotkey,
+            EffectiveModifiers = _config.HotkeyModifiers,
+            EffectiveKey = _config.HotkeyKey,
+            CategoryFolders = _config.Categories.ToDictionary(c => c.Id, c => c.FolderName, StringComparer.Ordinal)
+        };
     }
 
     private void HandleRefreshAllIcons()
@@ -695,20 +988,38 @@ public partial class App : System.Windows.Application
 
     private void SetBoxesVisibility(bool visible)
     {
+        int ver = ++_globalVisibilityVersion;
         _config.BoxesVisible = visible;
         SaveConfig();
 
+        if (visible)
+        {
+            foreach (var win in _boxWindows)
+                win.AnimateShow();
+            return;
+        }
+
+        HideBoxesWithMemoryTrim(ver);
+    }
+
+    private void HideBoxesWithMemoryTrim(int visibilityVersion)
+    {
+        if (_boxWindows.Count == 0)
+            return;
+
+        int remaining = _boxWindows.Count;
         foreach (var win in _boxWindows)
         {
-            if (visible)
+            win.AnimateHide(() =>
             {
-                win.Show();
-                win.SendToBottom();
-            }
-            else
-            {
-                win.Hide();
-            }
+                if (visibilityVersion != _globalVisibilityVersion)
+                    return;
+                if (Interlocked.Decrement(ref remaining) == 0)
+                {
+                    IconHelper.ClearCache();
+                    _ = Task.Delay(300).ContinueWith(_ => TrimWorkingSetMemory(), TaskScheduler.Default);
+                }
+            });
         }
     }
 
@@ -753,9 +1064,12 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         LogService.Info("DeskBox exiting...");
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _displayChangeDebounceTimer?.Stop();
+
         if (_hotkeySource != null)
         {
-            UnregisterHotKey(_hotkeySource.Handle, HotkeyId);
+            UnregisterCurrentHotkey();
             _hotkeySource.Dispose();
         }
         _settingsWindow?.Close();

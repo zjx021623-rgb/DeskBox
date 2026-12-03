@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using DeskBox.Services;
 
 namespace DeskBox.Views;
 
@@ -11,6 +12,8 @@ public partial class OnboardingWindow : Window
     {
         InitializeComponent();
         RootFolderText.Text = rootFolder;
+        GlassEffectHelper.AttachGlass(this);
+        Loaded += (_, _) => GlassEffectHelper.PlayPopupEnterAnimation(RootBorder);
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

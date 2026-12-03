@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using DeskBox.Models;
+using DeskBox.Services;
 
 namespace DeskBox.Views;
 
@@ -43,14 +44,23 @@ public partial class RenameDialog : Window
         HintText.Text = hint;
         NameTextBox.Text = initialName;
 
+        GlassEffectHelper.AttachGlass(this);
+
         Loaded += (_, _) =>
         {
+            GlassEffectHelper.PlayPopupEnterAnimation(RootBorder);
             NameTextBox.Focus();
             if (selectLength.HasValue)
                 NameTextBox.Select(0, selectLength.Value);
             else
                 NameTextBox.SelectAll();
         };
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed)
+            DragMove();
     }
 
     private void OkButton_Click(object sender, RoutedEventArgs e)
