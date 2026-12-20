@@ -14,7 +14,7 @@ public partial class GuideOverlayWindow : Window
     private const int WS_EX_TRANSPARENT = 0x00000020;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
 
-    private static readonly SolidColorBrush FigmaGuideBrush = CreateFrozenBrush();
+    private static readonly SolidColorBrush SnapGuideBrush = CreateFrozenBrush();
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
@@ -37,14 +37,14 @@ public partial class GuideOverlayWindow : Window
 
     private static SolidColorBrush CreateFrozenBrush()
     {
-        var b = new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 255, 59, 107));
+        var b = new SolidColorBrush(System.Windows.Media.Color.FromArgb(185, 76, 194, 255));
         b.Freeze();
         return b;
     }
 
     private static Line CreateGuideLine() => new()
     {
-        Stroke = FigmaGuideBrush,
+        Stroke = SnapGuideBrush,
         StrokeThickness = 1,
         StrokeDashArray = new DoubleCollection { 4, 3 },
         Visibility = Visibility.Collapsed,

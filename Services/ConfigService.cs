@@ -15,6 +15,9 @@ public class ConfigService
         WriteIndented = true
     };
 
+    private static readonly char[] KeywordSeparators = { ',', ';', '；', '、', '\r', '\n' };
+    private static readonly char[] IgnoredNameSeparators = { '\r', '\n', ',', ';', '；' };
+
     public static readonly string DefaultAppDataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DeskBox");
@@ -84,19 +87,10 @@ public class ConfigService
                         // Existing config.json indicates an upgraded user; skip first-run onboarding.
                         config.HasCompletedOnboarding = true;
                     }
-                    if (config.LayoutVersion < 3)
-                    {
-                        ApplyDefaultLayout(config);
-                        config.LayoutVersion = 3;
-                    }
-                    if (config.LayoutVersion < 4)
-                    {
-                        if (Math.Abs(config.BoxOpacity - 0.78) < 0.001)
-                            config.BoxOpacity = 0.58;
-                        config.LayoutVersion = 4;
-                    }
                     if (config.LayoutVersion < 5)
                     {
+                        if (config.LayoutVersion < 3)
+                            ApplyDefaultLayout(config);
                         if (Math.Abs(config.BoxOpacity - 0.78) < 0.001 || Math.Abs(config.BoxOpacity - 0.58) < 0.001)
                             config.BoxOpacity = 0.48;
                         config.LayoutVersion = 5;
@@ -217,44 +211,22 @@ public class ConfigService
         return result;
     }
 
-    public static List<string> ParseKeywords(string? raw)
+    public static List<string> ParseKeywords(string? raw) => ParseDistinctTokens(raw, KeywordSeparators);
+
+    public static List<string> ParseIgnoredNames(string? raw) => ParseDistinctTokens(raw, IgnoredNameSeparators);
+
+    private static List<string> ParseDistinctTokens(string? raw, char[] separators)
     {
         if (string.IsNullOrWhiteSpace(raw))
             return new List<string>();
 
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var parts = raw.Split(new[] { ',', ';', '；', '、', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
-        foreach (var part in parts)
+        foreach (var part in raw.Split(separators, StringSplitOptions.RemoveEmptyEntries))
         {
             var cleaned = part.Trim();
-            if (string.IsNullOrWhiteSpace(cleaned))
-                continue;
-
-            if (seen.Add(cleaned))
-                result.Add(cleaned);
-        }
-
-        return result;
-    }
-
-    public static List<string> ParseIgnoredNames(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-            return new List<string>();
-
-        var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var parts = raw.Split(new[] { '\r', '\n', ',', ';', '；' }, StringSplitOptions.RemoveEmptyEntries);
-
-        foreach (var part in parts)
-        {
-            var cleaned = part.Trim();
-            if (string.IsNullOrWhiteSpace(cleaned))
-                continue;
-
-            if (seen.Add(cleaned))
+            if (cleaned.Length > 0 && seen.Add(cleaned))
                 result.Add(cleaned);
         }
 

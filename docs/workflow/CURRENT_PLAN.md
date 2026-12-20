@@ -1,76 +1,74 @@
-# DeskBox 版本执行计划（CURRENT_PLAN）
+# DeskBox v0.10.0 执行计划（CURRENT_PLAN）
 
-> 本文件由「架构与版本规划师」维护，供「项目调度 / 主开发 Agent」及代码审查子级执行与核对。
-> 基线版本：`v0.9.3-beta.1`（已核对 `docs/workflow/EXECUTION_REPORT.md` 及当前全部源码，用户已批准视觉精修方案）
+> 本文件是 **Gemini（规划与代码审查）** 与 **反重力（代码编写与构建执行）** 的共享任务交接板。
+> 当前版本：`v0.10.0`（极简瘦身与 Win11 系统级体验重构版）
+> **执行原则**：本轮为阶段 5（4 套自适应双屏布局模板 + 27寸 4K 168% 非整数 DPI 锐利度适配），完成后覆盖更新桌面 `DeskBox.exe` 供实测；**仍暂不 `git commit` / `git push` / 打包 `.zip` / 发 GitHub Release**。
 
----
+## 总体路线图
 
-## 0. 调度执行原则（长期约定）
+- [x] **阶段 1**：彻底修复盒子盖顶 + 双桌面自动整理与跨盘回滚
+- [x] **阶段 2**：`Win+D` 系统级桌面宿主绑定 + 全屏游戏自动休眠 + 内存/网络栈/图标瘦身 + 防切分辨率重置布局 + 自动整理防重 + `RefreshItems` 防崩
+- [x] **阶段 3**：死代码与旧迁移清理 + 托盘 15 项收拢为 7 主项 +「更多工具」子菜单
+- [x] **阶段 4**：`BoxWindow` 初版极简改造 + 图标视觉树瘦身 + 统一升至 `v0.10.0`
+- [x] **阶段 4.5**：全应用 6 窗口 Win11 原生 Fluent 极简视觉与微动效精修
+- [x] **阶段 5**：内置 4 套双屏自适应布局模板（按文件数加权配高 + 一键切换实时预览）+ 27寸 4K 168% 非整数 DPI 像素锐利度适配（全部完成，进入 v0.10.0 发版收尾）
 
-- **硬性必守（红线与结果）**：第 1 节「核心目标」、第 3 节「关键数据结构与边界约束」与第 4 节「可量化验收标准」为硬性约束，必须全部达标。
-- **开放发挥（实现与细节）**：第 2 节「涉及修改/新增的源码文件清单」中的具体类/方法拆分与 UI 细节均为参考方案；「项目调度」与开发子级有权结合实战编码与自测情况自由优化（如采用更稳妥的 Win32 API、更优雅的结构或更顺手的交互），只需在 `docs/workflow/EXECUTION_REPORT.md` 的「架构偏差及原因」中如实记录即可。
+## 【当前阶段】阶段 5：4 套双屏自适应布局模板 + 4K 非整数 DPI 适配
 
----
+### 1. 涉及文件（仅阅读和修改以下范围，严禁全仓扫描）
 
-## 1. 目标版本号与核心目标
+- `Services/LayoutTemplateService.cs`（新建：集中实现 4 套双屏/单屏自适应布局模板算法）
+- `Services/SnapHelper.cs`（仅读取或复用多屏 `WorkArea` 逻辑，按需补充获取主屏/副屏逻辑工作区辅助方法）
+- `Views/BoxWindow.xaml` & `Views/SettingsWindow.xaml` & `Views/SettingsWindow.xaml.cs`（启用 `UseLayoutRounding`/`SnapsToDevicePixels` 适配 4K 168% 缩放；在设置页「外观与排版」顶部接入 4 个极简模板切换按钮并支持实时预览与取消回滚）
+- `App.xaml.cs`（接入模板切换回调，并在托盘「更多工具」子菜单中增加「切换布局模板」入口）
 
-- **目标版本号**：`v0.9.3-beta.2`（`AssemblyVersion` / `FileVersion` 推进至 `0.9.3.2`；**本轮仍为本地试用交付，覆盖桌面 `E:\Users\lll\Desktop\DeskBox.exe`，暂不打包 `.zip`、暂不 `git push`、暂不发布 GitHub Release**）
-- **版本定位**：彻底消除 `v0.9.3-beta.1` 的图标间距过大、图标常驻灰方框廉价感、GDI `SetWindowRgn` 圆角锯齿及设置页/弹窗原生控件穿帮，打磨出真正通透、紧凑、高级的桌面组件与设置中心质感。
-- **核心目标**：
-  1. **图标去方框化 + 紧凑网格排版**：彻底移除图标背后常驻的 `44×44` 灰底方框与边框，图标直接悬浮呼吸于磨砂玻璃上（仅 Hover 浮现柔和圆角选中态 + 微上浮缩放）；单元尺寸收紧至 `68×82`（图标 `34×34`、`Margin="1,2"`），在窄框内稳排 3 列且保持两行中文标题完整不截断。
-  2. **彻底消除圆角锯齿与“剪纸贴纸感”**：移除造成像素锯齿的 GDI `SetWindowRgn` 硬裁剪，改用真正的抗锯齿圆角与柔和投影方案（在 Win11 上优先采用系统原生抗锯齿圆角/合成或协调圆角半径，绝不出现锯齿、矩形模糊外溢或双层圆弧重影）。
-  3. **全控件精细化与消除穿帮**：
-     - 补全 `MacComboBoxStyle` 替换设置页原生灰白下拉框；
-     - 替换 `SettingsWindow` 侧边栏与 `OnboardingWindow` 卡片中的系统 Emoji 为圆角彩色底块 + 纤细单色矢量 `Path`；
-     - 优化 `SettingsWindow` 为“左标题+右控件+细分割线”的紧凑列表行（List Row），柔化过亮的白线边框，统一 `Display` / `ClearType` 现代字体渲染栈；
-     - 精修 `BoxWindow` 标题栏（去掉厚胶囊边框、紧凑高度 `36~38px`、柔化外框线）。
+### 2. 具体改动要求
 
----
+1. **新建 `Services/LayoutTemplateService.cs`，实现 4 套自适应布局模板**
+   - **通用几何规则**：
+     - 严格基于各显示器 WPF 逻辑 `WorkArea`（扣掉任务栏）按比例计算，适配用户主屏 **27寸 4K（3840×2160 @ 168% 缩放，逻辑空间约 `2286×1240`）+ 副屏** 以及任意常见 16:9 / 21:9 分辨率；
+     - 统一 `20px` 外边距、`12px` 盒间间隙，所有坐标/宽高做 `Math.Round` 整数取整；
+     - **全部展开（`IsCollapsed = false`）且按各分类当前文件数加权分配同列高度**（调用 `Func<CategoryConfig, int> countProvider`，单框最小高度兜底 `150px`），确保同一列严格等宽、顶齐、底齐；
+     - **单屏兜底**：若当前仅检测到 1 块屏幕，双屏模板自动平滑回落到主屏排布，绝不将盒子放到屏幕外。
+   - **4 套模板定义**：
+     1. **`dual_split`（双屏动静分离｜主推）**：主屏左侧 2 列放高频 3 区（第 1 列：软件与快捷方式 + 文件夹；第 2 列：游戏与娱乐，或按实际分类动态映射），列宽按 `72px` 图标单元整倍优化（3～4 列不留半截空白），**主屏右侧留出 ≥55% 完整展示壁纸主体**；副屏左侧 2 列放其余资料区（图片大框 + 文档/压缩包/其他按文件数加权配高）。
+     2. **`frame_center`（主屏左右画框）**：主屏左侧放软件+文件夹，主屏右侧放游戏+图片，**主屏正中留出约 40% 黄金视觉中心**；副屏一侧纵向齐排文档/压缩包/其他 3 区。
+     3. **`left_wing`（主屏左翼三列）**：全部 7 区按 3 列齐整收在主屏左半边（每列严格顶底齐平、按量配高），主屏右侧留白、**副屏完全留空**给浏览器/文档窗口。
+     4. **`dual_panorama`（双屏大屏全景）**：主屏加宽列宽（适配 4～5 列图标减少滚动）铺开高频 3 区；副屏按 2×2 均衡大网格展开其余 4 区。
 
-## 2. 涉及修改/新增的源码文件清单（参考架构）
+2. **4K 168% 非整数 DPI 锐利度适配**
+   - 在 `Views/BoxWindow.xaml` 与 `Views/SettingsWindow.xaml` 根窗口显式启用 `UseLayoutRounding="True"` 与 `SnapsToDevicePixels="True"`，确保 168% 非整数缩放下 `1px` 微光边框与图标边缘清晰锐利、不发虚。
 
-| 操作 | 文件路径 | 改动要点（鼓励结合实战自主优化） |
-| --- | --- | --- |
-| **修改** | `Services/GlassEffectHelper.cs` | 弃用导致像素锯齿的 `CreateRoundRectRgn` / `SetWindowRgn` 硬裁剪；在 Win11 上切换为无锯齿原生圆角合成方案（如协调 `DWMWCP_ROUND` 匹配的圆角半径 + 系统阴影/Backdrop，或在自定义高透底色下优雅退化为抗锯齿 WPF 拟态玻璃 + 柔和投影），确保零锯齿、零双圈重影、零矩形糊边、拖动不掉帧。 |
-| **修改** | `Styles/MacTheme.xaml` | 1. 统一设置清晰无衬线字体栈（`Segoe UI Variable, Microsoft YaHei UI`）与 `TextOptions.TextFormattingMode="Display"`。<br>2. 柔化全局边框与卡片线框对比度（`MacCardBgBrush` `#0DFFFFFF`、`MacCardBorderBrush` `#14FFFFFF`，按钮/文本框边框柔化至 `#1CFFFFFF`）。<br>3. 新增 `MacComboBoxStyle`（圆角玻璃触发器、矢量箭头与深色圆角下拉弹窗 `Popup`）及行内细分割线 `MacRowDividerStyle`、侧边栏圆角彩色图标徽章样式。 |
-| **修改** | `Views/BoxWindow.xaml` & `Views/BoxWindow.xaml.cs` | 1. **去方框与紧凑排版**：移除 `IconTile` 常驻灰底与 `1px` 边框；图标单元收紧至 `Width="68" Height="82"`、`Margin="1,2"`、`Padding="3,4"`，图标 `34×34`，两行文本 `MaxHeight="30"`、`LineHeight="14"`；悬停时整个单元出现柔和圆角高亮（`CornerRadius="10"`）与 `1.06x` + `-1.5px` 微上浮。<br>2. **顶栏与外框精修**：高度微收至 `36~38px`，去除 `CountBadgeBorder` 厚胶囊外框改用轻量计数，外框线与圆角半径与 `GlassEffectHelper` 抗锯齿方案严格对齐（含折叠态胶囊）。<br>3. 清理 `BoxWindow.xaml.cs` 中不再使用的 `IconTileBrush`/`IconTileBorderBrush` 资源切换逻辑。 |
-| **修改** | `Views/SettingsWindow.xaml` & `Views/SettingsWindow.xaml.cs` | 1. 左侧导航栏 `⚙`/`🗂`/`🎨`/`⌨` 替换为 `20×20` 圆角彩色底块 + 白色单色矢量 `Path` 图标。<br>2. 「常规与忽略」「外观与排版」「快捷键」卡片内部改用「左标题+右控件+1px `#10FFFFFF` 细分割线」列表行结构。<br>3. `AppearanceCategoryCombo` 套用 `MacComboBoxStyle`，彻底消除原生灰白下拉框。<br>4. 外观默认/预设保持通透耐看（如微调边框与前景层级），不破坏实时预览、「应用（不关闭）」与取消回滚逻辑。 |
-| **修改** | `Views/OnboardingWindow.xaml` | 将 `📁`/`↩️`/`⌨️` 系统 Emoji 替换为与设置中心一致的圆角彩色徽章 + 单色矢量 `Path` 图标，同步柔化边框与字体渲染；同时严格遵守 `GEMINI.md` 对外文案口径（不出现 `mac`/`苹果` 等字样）。 |
-| **修改** | `Views/RenameDialog.xaml`、`RestoreConfirmDialog.xaml`、`UpdateWindow.xaml` | 同步继承 `MacTheme.xaml` 柔化线框、现代字体渲染与抗锯齿圆角窗口策略，确保全项目 6 窗口视觉一致性。 |
-| **修改** | `DeskBox.csproj` & `App.xaml.cs` | `<Version>` 推进至 `0.9.3-beta.2`，`<AssemblyVersion>` / `<FileVersion>` 推进至 `0.9.3.2`（`AppVersion = "v0.9.3-beta.2"`）。 |
+3. **一键切换入口（实时预览 + 取消回滚）**
+   - 在 `Views/SettingsWindow.xaml`「外观与排版」顶部新增一组与当前 Win11 Fluent 极简风一致的 **4 个布局模板按钮**（含简短副标题说明）。
+   - 点击任意模板立即实时预览桌面效果；点「应用」持久化保存，点「取消」能无损回滚到打开设置页前的原布局（复用现有 `SettingsBaselineSnapshot` 机制）。
+   - 在 `App.xaml.cs` 托盘「更多工具」子菜单增加「切换布局模板 ▸」二级子菜单，点击后直接应用并保存配置。
 
----
+### 3. 底线与止损
 
-## 3. 关键数据结构与边界约束
+- 保持纯 `.NET 6 WPF + Win32` 零多余依赖；不破坏 `config.json` 兼容性、`Win+D` 桌面层绑定与全屏游戏休眠。
+- 同一报错连续尝试 **2 轮**未解决立刻停止并回传报错与 `git diff`。
+- **本阶段完成后仍暂不 `git commit` / `git push` / 打包 `.zip` / 发 GitHub Release**。
 
-### 3.1 数据结构
-- **无持久化 Schema 变更**：完全沿用 `v0.9.3-beta.1` 的 `Models/AppConfig.cs` 与 `config.json`（不破坏用户现有颜色、透明度、快捷键与分类布局）。
+### 4. 验收标准
 
-### 3.2 关键边界约束（代码审查重点核对）
-1. **抗锯齿圆角与防重影红线（严防复现 `v0.9.3-beta.1` 历史缺陷）**：
-   - 严禁继续使用 GDI `SetWindowRgn` 对大圆角做无抗锯齿像素硬裁剪；
-   - 若在 Win11 上使用 `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND`（约 8~10px 系统圆角），WPF `RootBorder` 与 `HeaderBorder` 的 `CornerRadius` 必须与之严密贴合，**绝对禁止出现 18px 大圆角外层套着 8px 系统圆弧的双圈重影**；
-   - 若使用 `AllowsTransparency="True"` 搭配系统模糊，绝不允许模糊区域溢出到透明外层或形成矩形模糊框；拖动/缩放仍须丝滑不掉帧。
-2. **图标紧凑密度与文案不截断**：
-   - 图标单元（推荐 `68×82`）必须确保 2 行常见中英文文件/游戏名完整显示不被下半截削平；同时常态下图标背后绝不能再出现常驻方框底色或边框。
-3. **深浅背景与原生控件一致性**：
-   - 在「深空灰磨砂」「冰晶浅白磨砂」「午夜蓝玻璃」3 套预设及任意自定义颜色/透明度下，图标文字、标题栏计数、Hover 高亮、滚动条均须清晰可读。
-   - 6 个可见窗口及 `SettingsWindow` 下拉框、右键菜单中不得残留任何 Windows 默认灰白原生控件或系统彩色 Emoji。
-4. **动效、内存与功能零回归**：
-   - 保留 `Alt+Space` 显隐防竞态、双击折叠防篡改 `_category.Height`、拖拽自由穿越与跨双屏拖动、多屏自动重排、热键自由录制、外观实时预览+「应用」+「取消回滚」、一键还原桌面及 Steam `.url` 图标提取；常态工作集内存维持低位（~`40-45 MB` 量级），`0 Error / 0 Warning`，无 WinForms 或第三方 NuGet 依赖。
-   - **对外文案口径（`GEMINI.md`）**：界面可见文本与后续对外文档严禁出现 `mac`/`macOS`/`苹果` 字样。
+- `dotnet build -c Release` 与单文件 `dotnet publish` 均 `0 Error / 0 Warning`；
+- 覆盖更新 `E:\Users\lll\Desktop\DeskBox.exe` 并重启运行；
+- 将极简改动结果写入下方「阶段 5 回执」。
 
----
+## 执行回执区（反重力完成后填写，保持极简）
 
-## 4. 可量化验收标准（供代码审查子级核对）
+### 阶段 4.5 回执（已审查通过）
+- **状态**：已完成
+- **结果**：全应用 6 窗口统一 Win11 Fluent 原生极简风、主盒子事件驱动滚动细线与 130–160ms 防竞态微动效、`GuideOverlayWindow` 柔化、版本 `v0.10.0`，`0 Error / 0 Warning`。
 
-1. **图标间距与去方框验收**：
-   - 收纳框内图标常态下背后无任何方框与描边，仅鼠标悬停时显示柔和圆角高亮与微缩放；默认 `240~280px` 宽度收纳框一排可排下 3 列图标，相邻图标间距自然紧凑，两行中文名称显示完整无截断。
-2. **圆角边缘与阴影验收**：
-   - 观察所有 6 个窗口（含 `BoxWindow` 展开态与折叠胶囊态）四个圆角，边缘平滑抗锯齿、无毛刺锯齿、无双层圆弧重影、无矩形糊边外溢。
-3. **设置页与全窗口精修验收**：
-   - `SettingsWindow` 侧边栏与 `OnboardingWindow` 均采用矢量图标（无系统 Emoji）；「外观与排版」中的分类下拉框展开为统一深色圆角磨砂样式（无系统灰白穿帮）；卡片内采用细分割线列表行排版，无粗硬白框堆叠感。
-4. **回归与构建验收**：
-   - 全部核心功能（显隐/折叠动画防竞态、跨屏拖动、实时预览/应用/取消回滚、热键录制、一键还原、`.url` 图标）经 Code Reviewer v2 审计通过（`0 P0 且 0 P1`）；
-   - 常态工作集内存保持在低位（实测记录进报告）；
-   - `dotnet build` 与 Release 单文件发布 `0 Error / 0 Warning`，直接同步覆盖桌面 `E:\Users\lll\Desktop\DeskBox.exe` 供本地试用（本轮暂不压缩 `.zip`、不推 Git、不发 GitHub Release）。
+### 阶段 5 回执
+- **状态**：已完成（待实测与审查）
+- **修改/新增文件**：`Services/LayoutTemplateService.cs`（新增）、`Services/SnapHelper.cs`、`Views/BoxWindow.xaml`、`Views/SettingsWindow.xaml`、`Views/SettingsWindow.xaml.cs`、`App.xaml.cs`
+- **关键改动（3～5 条以内）**：
+  1. 在 `SnapHelper` 新增 `GetPrimaryAndSecondaryWorkAreasDip`，结合 `MONITORINFOF_PRIMARY` 与 `SystemParameters.WorkArea` 精确换算主/副屏 WPF 逻辑工作区（兼容 4K 168% 非整数缩放与负坐标副屏）。
+  2. 新建 `LayoutTemplateService`，实现 `dual_split`、`frame_center`、`left_wing`、`dual_panorama` 4 套自适应模板：统一 `20px` 外边距、`12px` 间隙、整数坐标、`IsCollapsed = false`、按 `72px` 图标单元整倍优化列宽、按分类文件数加权配高（底线 `150px`、同列严格等宽顶底齐平）及单屏兜底。
+  3. 在 `BoxWindow.xaml` 与 `SettingsWindow.xaml` 根窗口显式开启 `UseLayoutRounding="True"` 与 `SnapsToDevicePixels="True"`，提升 4K 168% 非整数 DPI 下的边框与图标锐利度。
+  4. 在设置页「外观与排版」顶部加入 4 个 Fluent 布局模板实时预览按钮（含选中高亮、复用 `SettingsBaselineSnapshot` 支持取消无损回滚与应用后基线更新），并在托盘「更多工具」新增「切换布局模板」二级子菜单直切保存。
+- **编译与桌面 exe 更新结果**：`dotnet build -c Release` 与单文件 `dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true` 均 `0 Error / 0 Warning`；已覆盖更新 `E:\Users\lll\Desktop\DeskBox.exe` 并重启运行（常驻内存约 `8.6 MB`）。
+- **偏差或待审查点（如有）**：为确保设置页 `560px` 高度内完整展示不拥挤，将原左侧「屏幕排版」独立卡片中的重排按钮整合为顶部「一键布局模板」卡片右上角的「默认重排」按钮，功能与实时预览回滚行为完全保留；暂未执行 Git 提交或发版。

@@ -136,11 +136,15 @@ public partial class SettingsWindow : Window
         "#2A2438", "#F4F4F5", "#F5F0E6"
     };
 
+    private static readonly Brush TemplateActiveBgBrush = CreateFrozenBrush(0x1C, 0x4C, 0xC2, 0xFF);
+    private static readonly Brush TemplateActiveBorderBrush = CreateFrozenBrush(0x88, 0x4C, 0xC2, 0xFF);
+
     private readonly ObservableCollection<string> _ignoredNames = new();
     private readonly ObservableCollection<CategoryEditItem> _categories = new();
     private readonly Func<SettingsSavePayload, SettingsApplyResult> _onApply;
     private readonly Action<string, double, Dictionary<string, (string? BgColor, double? Opacity)>> _onPreviewAppearance;
     private readonly Action _onPreviewRelayout;
+    private readonly Action<string> _onPreviewLayoutTemplate;
     private readonly Action _onRevertPreview;
     private readonly Action<bool> _onHotkeyCaptureStateChanged;
     private readonly Action _onOpenRoot;
@@ -157,12 +161,20 @@ public partial class SettingsWindow : Window
     private bool _hasPendingPreview;
     private bool _closingConfirmed;
 
+    private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     public SettingsWindow(
         AppConfig snapshotConfig,
         bool startupEnabled,
         Func<SettingsSavePayload, SettingsApplyResult> onApply,
         Action<string, double, Dictionary<string, (string? BgColor, double? Opacity)>> onPreviewAppearance,
         Action onPreviewRelayout,
+        Action<string> onPreviewLayoutTemplate,
         Action onRevertPreview,
         Action<bool> onHotkeyCaptureStateChanged,
         Action onOpenRoot,
@@ -174,6 +186,7 @@ public partial class SettingsWindow : Window
         _onApply = onApply;
         _onPreviewAppearance = onPreviewAppearance;
         _onPreviewRelayout = onPreviewRelayout;
+        _onPreviewLayoutTemplate = onPreviewLayoutTemplate;
         _onRevertPreview = onRevertPreview;
         _onHotkeyCaptureStateChanged = onHotkeyCaptureStateChanged;
         _onOpenRoot = onOpenRoot;
@@ -396,7 +409,40 @@ public partial class SettingsWindow : Window
     {
         _hasPendingPreview = true;
         _relayoutPreviewed = true;
+        UpdateActiveTemplateButton(null);
         _onPreviewRelayout();
+    }
+
+    private void LayoutTemplateBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string templateId)
+            return;
+
+        _hasPendingPreview = true;
+        _relayoutPreviewed = true;
+        UpdateActiveTemplateButton(templateId);
+        _onPreviewLayoutTemplate(templateId);
+    }
+
+    private void UpdateActiveTemplateButton(string? activeTemplateId)
+    {
+        Button[] buttons = { TplDualSplitBtn, TplFrameCenterBtn, TplLeftWingBtn, TplDualPanoramaBtn };
+        foreach (var btn in buttons)
+        {
+            if (btn == null) continue;
+            bool isActive = activeTemplateId != null &&
+                            string.Equals(btn.Tag as string, activeTemplateId, StringComparison.OrdinalIgnoreCase);
+            if (isActive)
+            {
+                btn.Background = TemplateActiveBgBrush;
+                btn.BorderBrush = TemplateActiveBorderBrush;
+            }
+            else
+            {
+                btn.ClearValue(BackgroundProperty);
+                btn.ClearValue(BorderBrushProperty);
+            }
+        }
     }
 
     private void AppearanceCategoryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -789,15 +835,7 @@ public partial class SettingsWindow : Window
                 current.Keywords = ConfigService.ParseKeywords(CatKeywordsBox.Text);
             }
 
-            var validAccent = ConfigService.NormalizeHexColor(CatAccentHexBox.Text, null);
-            if (validAccent == null)
-            {
-                SwitchPage(1);
-                MessageBox.Show("当前分类的强调色 Hex 格式无效，请输入类似 #60A5FA 的颜色值。", "DeskBox", MessageBoxButton.OK, MessageBoxImage.Warning);
-                CatAccentHexBox.Focus();
-                return false;
-            }
-            current.AccentColor = validAccent;
+            current.AccentColor = ConfigService.NormalizeHexColor(CatAccentHexBox.Text, "#60A5FA") ?? "#60A5FA";
         }
 
         if (AppearanceCategoryCombo.SelectedItem is CategoryEditItem activeAppearanceCat &&

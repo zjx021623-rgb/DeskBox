@@ -78,6 +78,11 @@ public static class GlassEffectHelper
         SetAcrylicAccent(window, enabled: !degraded, tintAlpha, r, g, b);
     }
 
+    public static void SetHibernated(Window window, bool hibernated, byte tintAlpha = 0x01, byte r = 0x14, byte g = 0x15, byte b = 0x1A)
+    {
+        SetAcrylicAccent(window, enabled: !hibernated, tintAlpha, r, g, b);
+    }
+
     public static void PlayPopupEnterAnimation(FrameworkElement target)
     {
         if (target == null) return;

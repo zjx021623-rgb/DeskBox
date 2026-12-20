@@ -16,3 +16,6 @@ release/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Local agent skills
+.agents/

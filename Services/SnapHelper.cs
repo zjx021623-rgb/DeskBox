@@ -357,6 +357,7 @@ public static class SnapHelper
     }
 
     private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+    private const uint MONITORINFOF_PRIMARY = 0x00000001;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
@@ -418,6 +419,92 @@ public static class SnapHelper
             return true;
         }, IntPtr.Zero);
         return areas;
+    }
+
+    public static (Rect Primary, List<Rect> Secondaries) GetPrimaryAndSecondaryWorkAreasDip(Visual? referenceVisual = null)
+    {
+        var rawMonitors = new List<(RECT Work, bool IsPrimary)>();
+        try
+        {
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr _, ref RECT _, IntPtr _) =>
+            {
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(hMonitor, ref mi))
+                {
+                    if (mi.rcWork.Right > mi.rcWork.Left && mi.rcWork.Bottom > mi.rcWork.Top)
+                        rawMonitors.Add((mi.rcWork, (mi.dwFlags & MONITORINFOF_PRIMARY) != 0));
+                }
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("GetPrimaryAndSecondaryWorkAreasDip failed; falling back to SystemParameters.WorkArea", ex);
+        }
+
+        if (rawMonitors.Count == 0)
+            return (SystemParameters.WorkArea, new List<Rect>());
+
+        double scaleX = 1.0;
+        double scaleY = 1.0;
+        var primaryRaw = rawMonitors.Find(m => m.IsPrimary);
+        bool hasPrimary = primaryRaw.Work.Right > primaryRaw.Work.Left && primaryRaw.Work.Bottom > primaryRaw.Work.Top;
+
+        var sysPrimaryWa = SystemParameters.WorkArea;
+        if (hasPrimary && sysPrimaryWa.Width > 1.0 && sysPrimaryWa.Height > 1.0)
+        {
+            scaleX = (primaryRaw.Work.Right - primaryRaw.Work.Left) / sysPrimaryWa.Width;
+            scaleY = (primaryRaw.Work.Bottom - primaryRaw.Work.Top) / sysPrimaryWa.Height;
+        }
+        else if (referenceVisual != null)
+        {
+            var source = PresentationSource.FromVisual(referenceVisual);
+            if (source?.CompositionTarget != null)
+            {
+                var toDevice = source.CompositionTarget.TransformToDevice;
+                if (toDevice.M11 > 0) scaleX = toDevice.M11;
+                if (toDevice.M22 > 0) scaleY = toDevice.M22;
+            }
+            else
+            {
+                var dpi = VisualTreeHelper.GetDpi(referenceVisual);
+                if (dpi.DpiScaleX > 0) scaleX = dpi.DpiScaleX;
+                if (dpi.DpiScaleY > 0) scaleY = dpi.DpiScaleY;
+            }
+        }
+
+        if (scaleX <= 0.1) scaleX = 1.0;
+        if (scaleY <= 0.1) scaleY = 1.0;
+
+        Rect? primaryDip = null;
+        var secondaries = new List<Rect>();
+
+        foreach (var (work, isPrimary) in rawMonitors)
+        {
+            double left = work.Left / scaleX;
+            double top = work.Top / scaleY;
+            double width = (work.Right - work.Left) / scaleX;
+            double height = (work.Bottom - work.Top) / scaleY;
+            if (width < 200 || height < 200)
+                continue;
+
+            var rect = new Rect(left, top, width, height);
+            if (isPrimary && primaryDip == null)
+                primaryDip = rect;
+            else
+                secondaries.Add(rect);
+        }
+
+        if (primaryDip == null)
+            primaryDip = sysPrimaryWa;
+
+        secondaries.Sort((a, b) =>
+        {
+            int areaCmp = (b.Width * b.Height).CompareTo(a.Width * a.Height);
+            return areaCmp != 0 ? areaCmp : a.Left.CompareTo(b.Left);
+        });
+
+        return (primaryDip.Value, secondaries);
     }
 
     public static string GetDisplayLayoutSignature()

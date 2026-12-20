@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using DeskBox.Models;
 using DeskBox.Services;
@@ -15,7 +16,7 @@ public partial class App : System.Windows.Application
 {
     private const string StartupRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "DeskBox";
-    private const string AppVersion = "v0.9.3-beta.2";
+    private const string AppVersion = "v0.10.0";
     private const int HotkeyId = 0x4442; // 'DB'
     private const int WM_HOTKEY = 0x0312;
 
@@ -27,6 +28,32 @@ public partial class App : System.Windows.Application
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
+    private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
     private sealed class SettingsBaselineSnapshot
     {
@@ -51,6 +78,8 @@ public partial class App : System.Windows.Application
 
     private string _lastDisplaySignature = string.Empty;
     private DispatcherTimer? _displayChangeDebounceTimer;
+    private bool _pendingDisplayClampAfterWake;
+    private GameModeMonitor? _gameModeMonitor;
 
     private TrayIconService? _trayIcon;
     private SettingsWindow? _settingsWindow;
@@ -83,14 +112,6 @@ public partial class App : System.Windows.Application
         _config = _configService.Load();
         _organizer = new OrganizerService(_configService, _config);
         _organizer.CategoriesUpdated += OnCategoriesUpdated;
-
-        var gamesCat = _config.Categories.Find(c => c.Id == "games");
-        if (gamesCat != null)
-        {
-            var gamesDir = _organizer.GetCategoryFolder(gamesCat);
-            if (!Directory.Exists(gamesDir) || Directory.GetFiles(gamesDir).Length == 0)
-                _organizer.ReclassifyAppsToGames();
-        }
 
         CreateTrayIcon();
         CreateBoxWindows();
@@ -125,7 +146,10 @@ public partial class App : System.Windows.Application
             _organizer.StartWatching();
         }
 
-        _ = CheckUpdatesOnStartupAsync();
+        _gameModeMonitor = new GameModeMonitor();
+        _gameModeMonitor.HibernationChanged += OnGameModeHibernationChanged;
+        _gameModeMonitor.Start();
+
         _ = TrimMemoryAfterStartupAsync();
     }
 
@@ -169,31 +193,193 @@ public partial class App : System.Windows.Application
     {
         _displayChangeDebounceTimer?.Stop();
 
+        if (_gameModeMonitor?.IsHibernating == true)
+        {
+            _pendingDisplayClampAfterWake = true;
+            LogService.Info("Display change deferred while in fullscreen/game hibernation mode.");
+            return;
+        }
+
+        HandleDisplayLayoutChanged();
+    }
+
+    private void HandleDisplayLayoutChanged()
+    {
         string newSignature = SnapHelper.GetDisplayLayoutSignature();
         if (string.Equals(newSignature, _lastDisplaySignature, StringComparison.Ordinal))
             return;
 
         _lastDisplaySignature = newSignature;
-        LogService.Info($"Display layout changed ({newSignature}); re-applying default layout.");
+        int clamped = ClampBoxesToVisibleWorkAreas();
+        LogService.Info($"Display layout changed ({newSignature}); clamped {clamped} out-of-bounds box(es).");
 
-        _configService.ApplyDefaultLayout(_config);
-        SaveConfig();
-        foreach (var win in _boxWindows)
-            win.ApplyLayoutFromConfig();
-        _settingsBaseline = CaptureSettingsBaseline();
+        if (clamped > 0)
+        {
+            SaveConfig();
+            _settingsBaseline = CaptureSettingsBaseline();
+        }
     }
 
-    private async Task CheckUpdatesOnStartupAsync()
+    private int ClampBoxesToVisibleWorkAreas()
     {
+        if (_boxWindows.Count == 0)
+            return 0;
+
+        var workAreas = GetVisibleWorkAreasDip();
+        if (workAreas.Count == 0)
+            return 0;
+
+        int clampedCount = 0;
+        foreach (var win in _boxWindows)
+        {
+            var cat = win.Category;
+            double width = Math.Max(200, cat.Width);
+            double expandedHeight = Math.Max(140, cat.Height);
+            double effectiveHeight = cat.IsCollapsed ? 38.0 : expandedHeight;
+            var boxRect = new Rect(cat.Left, cat.Top, width, effectiveHeight);
+
+            bool alreadyInside = workAreas.Any(wa =>
+                boxRect.Left >= wa.Left - 1.0 &&
+                boxRect.Top >= wa.Top - 1.0 &&
+                boxRect.Right <= wa.Right + 1.0 &&
+                boxRect.Bottom <= wa.Bottom + 1.0);
+            if (alreadyInside)
+                continue;
+
+            Rect targetWa = PickNearestWorkArea(boxRect, workAreas);
+            double maxW = Math.Max(200, targetWa.Width - 16);
+            double maxH = Math.Max(140, targetWa.Height - 16);
+            double clampedW = Math.Max(200, Math.Min(width, maxW));
+            double clampedExpandedH = Math.Max(140, Math.Min(expandedHeight, maxH));
+            double clampedEffH = cat.IsCollapsed ? 38.0 : clampedExpandedH;
+
+            double clampedLeft = Math.Clamp(cat.Left, targetWa.Left, Math.Max(targetWa.Left, targetWa.Right - clampedW));
+            double clampedTop = Math.Clamp(cat.Top, targetWa.Top, Math.Max(targetWa.Top, targetWa.Bottom - clampedEffH));
+
+            if (Math.Abs(clampedLeft - cat.Left) >= 1.0 ||
+                Math.Abs(clampedTop - cat.Top) >= 1.0 ||
+                Math.Abs(clampedW - cat.Width) >= 1.0 ||
+                Math.Abs(clampedExpandedH - cat.Height) >= 1.0)
+            {
+                cat.Left = clampedLeft;
+                cat.Top = clampedTop;
+                cat.Width = clampedW;
+                cat.Height = clampedExpandedH;
+                win.ApplyLayoutFromConfig();
+                clampedCount++;
+            }
+        }
+
+        return clampedCount;
+    }
+
+    private List<Rect> GetVisibleWorkAreasDip()
+    {
+        double dpiX = 1.0;
+        double dpiY = 1.0;
+        if (_boxWindows.Count > 0)
+        {
+            var dpi = VisualTreeHelper.GetDpi(_boxWindows[0]);
+            if (dpi.DpiScaleX > 0) dpiX = dpi.DpiScaleX;
+            if (dpi.DpiScaleY > 0) dpiY = dpi.DpiScaleY;
+        }
+
+        var result = new List<Rect>();
         try
         {
-            await Task.Delay(4000);
-            await CheckForUpdatesAsync(silent: true);
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr _, ref RECT _, IntPtr _) =>
+            {
+                var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(hMonitor, ref info))
+                {
+                    double left = info.rcWork.Left / dpiX;
+                    double top = info.rcWork.Top / dpiY;
+                    double width = (info.rcWork.Right - info.rcWork.Left) / dpiX;
+                    double height = (info.rcWork.Bottom - info.rcWork.Top) / dpiY;
+                    if (width > 0 && height > 0)
+                        result.Add(new Rect(left, top, width, height));
+                }
+                return true;
+            }, IntPtr.Zero);
         }
         catch (Exception ex)
         {
-            LogService.Warn("Startup silent update check failed", ex);
+            LogService.Warn("GetVisibleWorkAreasDip failed; falling back to primary WorkArea", ex);
         }
+
+        if (result.Count == 0)
+            result.Add(SystemParameters.WorkArea);
+
+        return result;
+    }
+
+    private static Rect PickNearestWorkArea(Rect boxRect, List<Rect> workAreas)
+    {
+        Rect bestArea = workAreas[0];
+        double bestIntersection = -1;
+
+        foreach (var wa in workAreas)
+        {
+            var inter = Rect.Intersect(boxRect, wa);
+            if (!inter.IsEmpty)
+            {
+                double area = inter.Width * inter.Height;
+                if (area > bestIntersection)
+                {
+                    bestIntersection = area;
+                    bestArea = wa;
+                }
+            }
+        }
+
+        if (bestIntersection > 0)
+            return bestArea;
+
+        double boxCx = boxRect.Left + boxRect.Width / 2.0;
+        double boxCy = boxRect.Top + boxRect.Height / 2.0;
+        double minDistSq = double.MaxValue;
+
+        foreach (var wa in workAreas)
+        {
+            double nearestX = Math.Clamp(boxCx, wa.Left, wa.Right);
+            double nearestY = Math.Clamp(boxCy, wa.Top, wa.Bottom);
+            double dx = boxCx - nearestX;
+            double dy = boxCy - nearestY;
+            double distSq = dx * dx + dy * dy;
+            if (distSq < minDistSq)
+            {
+                minDistSq = distSq;
+                bestArea = wa;
+            }
+        }
+
+        return bestArea;
+    }
+
+    private void OnGameModeHibernationChanged(bool hibernating)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (hibernating)
+            {
+                _organizer?.SetHibernating(true);
+                foreach (var win in _boxWindows)
+                    win.SetHibernating(true);
+                IconHelper.TrimForHibernation();
+                TrimWorkingSetMemory();
+                return;
+            }
+
+            foreach (var win in _boxWindows)
+                win.SetHibernating(false);
+            _organizer?.SetHibernating(false);
+
+            if (_pendingDisplayClampAfterWake)
+            {
+                _pendingDisplayClampAfterWake = false;
+                HandleDisplayLayoutChanged();
+            }
+        });
     }
 
     private void OrganizeAndNotify()
@@ -411,7 +597,6 @@ public partial class App : System.Windows.Application
         return new List<TrayMenuItem>
         {
             new() { Text = $"DeskBox {AppVersion}", Enabled = false },
-            TrayMenuItem.Separator(),
             new()
             {
                 Text = "立即整理桌面",
@@ -426,81 +611,18 @@ public partial class App : System.Windows.Application
             },
             new()
             {
-                Text = "自动实时整理",
-                Checked = _config.AutoWatch,
-                OnClick = () =>
-                {
-                    _config.AutoWatch = !_config.AutoWatch;
-                    SaveConfig();
-                    _organizer.StartWatching();
-                    if (!_config.AutoWatch && _organizer.CountOrganizedItems() > 0)
-                    {
-                        _trayIcon?.ShowBalloonTip(
-                            3000,
-                            "已暂停自动整理",
-                            "如需把已收纳文件全部放回桌面，可点击托盘「停用整理并还原桌面...」。");
-                    }
-                }
-            },
-            new()
-            {
-                Text = "自动整理桌面文件夹",
-                Checked = _config.MoveFolders,
-                OnClick = () =>
-                {
-                    _config.MoveFolders = !_config.MoveFolders;
-                    SaveConfig();
-                    if (_config.MoveFolders)
-                        _organizer.OrganizeDesktopNow();
-                }
-            },
-            TrayMenuItem.Separator(),
-            new()
-            {
                 Text = _config.BoxesVisible ? $"隐藏所有收纳框{GetHotkeySuffix()}" : $"显示所有收纳框{GetHotkeySuffix()}",
                 OnClick = ToggleBoxesVisibility
             },
             new()
             {
-                Text = "按分区定位自动校准",
-                OnClick = () =>
-                {
-                    _configService.ApplyDefaultLayout(_config);
-                    SaveConfig();
-                    foreach (var win in _boxWindows)
-                        win.ApplyLayoutFromConfig();
-                    SetBoxesVisibility(true);
-                }
-            },
-            new()
-            {
-                Text = "锁定布局（防误拖）",
+                Text = "锁定布局",
                 Checked = _config.LockLayout,
                 OnClick = () =>
                 {
                     _config.LockLayout = !_config.LockLayout;
                     SaveConfig();
                 }
-            },
-            new()
-            {
-                Text = "撤回最近一次整理",
-                OnClick = HandleUndoLastBatch
-            },
-            new()
-            {
-                Text = "停用整理并还原桌面...",
-                OnClick = HandleRestoreAllToDesktop
-            },
-            new()
-            {
-                Text = DesktopIconService.AreSystemIconsHidden() ? "恢复桌面系统图标" : "隐藏桌面系统图标",
-                OnClick = HandleToggleSystemIcons
-            },
-            new()
-            {
-                Text = "刷新图标缓存",
-                OnClick = HandleRefreshAllIcons
             },
             TrayMenuItem.Separator(),
             new()
@@ -510,18 +632,101 @@ public partial class App : System.Windows.Application
             },
             new()
             {
-                Text = "检查更新...",
-                OnClick = () => _ = CheckForUpdatesAsync(silent: false)
-            },
-            new()
-            {
-                Text = "打开整理根目录",
-                OnClick = () => OpenPathSafe(_config.RootFolder, createDir: true)
-            },
-            new()
-            {
-                Text = "重新加载配置",
-                OnClick = ReloadConfiguration
+                Text = "更多工具",
+                SubItems = new List<TrayMenuItem>
+                {
+                    new()
+                    {
+                        Text = "自动实时整理",
+                        Checked = _config.AutoWatch,
+                        OnClick = () =>
+                        {
+                            _config.AutoWatch = !_config.AutoWatch;
+                            SaveConfig();
+                            _organizer.StartWatching();
+                            if (!_config.AutoWatch && _organizer.CountOrganizedItems() > 0)
+                            {
+                                _trayIcon?.ShowBalloonTip(
+                                    3000,
+                                    "已暂停自动整理",
+                                    "如需把已收纳文件全部放回桌面，可点击托盘「更多工具 → 停用整理并还原桌面...」。");
+                            }
+                        }
+                    },
+                    new()
+                    {
+                        Text = "自动整理桌面文件夹",
+                        Checked = _config.MoveFolders,
+                        OnClick = () =>
+                        {
+                            _config.MoveFolders = !_config.MoveFolders;
+                            SaveConfig();
+                            if (_config.MoveFolders)
+                                _organizer.OrganizeDesktopNow();
+                        }
+                    },
+                    TrayMenuItem.Separator(),
+                    new()
+                    {
+                        Text = "切换布局模板",
+                        SubItems = LayoutTemplateService.Templates
+                            .Select(t => new TrayMenuItem
+                            {
+                                Text = t.MenuLabel,
+                                OnClick = () => ApplyLayoutTemplateAndSave(t.Id)
+                            })
+                            .ToList()
+                    },
+                    new()
+                    {
+                        Text = "按分区定位自动校准",
+                        OnClick = () =>
+                        {
+                            _configService.ApplyDefaultLayout(_config);
+                            SaveConfig();
+                            foreach (var win in _boxWindows)
+                                win.ApplyLayoutFromConfig();
+                            SetBoxesVisibility(true);
+                        }
+                    },
+                    new()
+                    {
+                        Text = "撤回最近一次整理",
+                        OnClick = HandleUndoLastBatch
+                    },
+                    new()
+                    {
+                        Text = "停用整理并还原桌面...",
+                        OnClick = HandleRestoreAllToDesktop
+                    },
+                    TrayMenuItem.Separator(),
+                    new()
+                    {
+                        Text = DesktopIconService.AreSystemIconsHidden() ? "恢复桌面系统图标" : "隐藏桌面系统图标",
+                        OnClick = HandleToggleSystemIcons
+                    },
+                    new()
+                    {
+                        Text = "刷新图标缓存",
+                        OnClick = HandleRefreshAllIcons
+                    },
+                    new()
+                    {
+                        Text = "打开整理根目录",
+                        OnClick = () => OpenPathSafe(_config.RootFolder, createDir: true)
+                    },
+                    new()
+                    {
+                        Text = "重新加载配置",
+                        OnClick = ReloadConfiguration
+                    },
+                    TrayMenuItem.Separator(),
+                    new()
+                    {
+                        Text = "检查更新...",
+                        OnClick = () => _ = CheckForUpdatesAsync()
+                    }
+                }
             },
             new()
             {
@@ -603,6 +808,74 @@ public partial class App : System.Windows.Application
             win.ApplyLayoutFromConfig();
     }
 
+    private void PreviewSettingsLayoutTemplate(string templateId)
+    {
+        EnsurePreviewBoxesVisible();
+        if (!LayoutTemplateService.ApplyTemplate(_config, templateId, GetCategoryItemCount, GetReferenceVisualForLayout()))
+            return;
+        foreach (var win in _boxWindows)
+            win.ApplyLayoutFromConfig();
+    }
+
+    private void ApplyLayoutTemplateAndSave(string templateId)
+    {
+        if (!LayoutTemplateService.ApplyTemplate(_config, templateId, GetCategoryItemCount, GetReferenceVisualForLayout()))
+            return;
+
+        SaveConfig();
+        foreach (var win in _boxWindows)
+            win.ApplyLayoutFromConfig();
+        SetBoxesVisibility(true);
+
+        if (_settingsWindow != null)
+            _settingsBaseline = CaptureSettingsBaseline();
+
+        var info = LayoutTemplateService.GetTemplateById(templateId);
+        if (info != null)
+        {
+            _trayIcon?.ShowBalloonTip(
+                2000,
+                "DeskBox 已切换布局",
+                $"已应用「{info.Name}」布局模板。");
+        }
+    }
+
+    private int GetCategoryItemCount(CategoryConfig cat)
+    {
+        try
+        {
+            string dir = Path.Combine(_config.RootFolder, cat.FolderName);
+            if (!Directory.Exists(dir))
+                return 0;
+
+            int count = 0;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+            {
+                if (string.Equals(Path.GetFileName(entry), "desktop.ini", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                count++;
+            }
+            return count;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"GetCategoryItemCount failed for '{cat.FolderName}'", ex);
+            return 0;
+        }
+    }
+
+    private Visual? GetReferenceVisualForLayout()
+    {
+        foreach (var win in _boxWindows)
+        {
+            if (PresentationSource.FromVisual(win) != null)
+                return win;
+        }
+        return _settingsWindow != null && PresentationSource.FromVisual(_settingsWindow) != null
+            ? _settingsWindow
+            : _boxWindows.FirstOrDefault();
+    }
+
     private void RevertSettingsPreview()
     {
         if (_settingsBaseline == null)
@@ -657,6 +930,7 @@ public partial class App : System.Windows.Application
             ApplySettingsAndReload,
             PreviewSettingsAppearance,
             PreviewSettingsRelayout,
+            PreviewSettingsLayoutTemplate,
             RevertSettingsPreview,
             capturing => _isCapturingHotkey = capturing,
             () => OpenPathSafe(_config.RootFolder, createDir: true),
@@ -672,19 +946,17 @@ public partial class App : System.Windows.Application
         _settingsWindow.Activate();
     }
 
-    private async Task CheckForUpdatesAsync(bool silent)
+    private async Task CheckForUpdatesAsync()
     {
         if (_isCheckingUpdate)
         {
-            if (!silent)
-                _trayIcon?.ShowBalloonTip(2000, "DeskBox", "正在检查更新，请稍候...");
+            _trayIcon?.ShowBalloonTip(2000, "DeskBox", "正在检查更新，请稍候...");
             return;
         }
 
         if (_updateWindow != null)
         {
-            if (!silent)
-                ShowUpdateWindow(null);
+            ShowUpdateWindow(null);
             return;
         }
 
@@ -695,15 +967,12 @@ public partial class App : System.Windows.Application
 
             if (!result.Success)
             {
-                if (!silent)
-                {
-                    Dispatcher.Invoke(() =>
-                        System.Windows.MessageBox.Show(
-                            result.ErrorMessage ?? "检查更新失败，请稍后重试。",
-                            "DeskBox 检查更新",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information));
-                }
+                Dispatcher.Invoke(() =>
+                    System.Windows.MessageBox.Show(
+                        result.ErrorMessage ?? "检查更新失败，请稍后重试。",
+                        "DeskBox 检查更新",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information));
                 return;
             }
 
@@ -711,7 +980,7 @@ public partial class App : System.Windows.Application
             {
                 Dispatcher.Invoke(() => ShowUpdateWindow(result));
             }
-            else if (!silent)
+            else
             {
                 Dispatcher.Invoke(() =>
                     System.Windows.MessageBox.Show(
@@ -960,6 +1229,13 @@ public partial class App : System.Windows.Application
         _organizer.StartWatching();
 
         CreateBoxWindows();
+
+        if (_gameModeMonitor?.IsHibernating == true)
+        {
+            _organizer.SetHibernating(true);
+            foreach (var win in _boxWindows)
+                win.SetHibernating(true);
+        }
     }
 
     private static void OpenPathSafe(string path, bool createDir)
@@ -1066,6 +1342,13 @@ public partial class App : System.Windows.Application
         LogService.Info("DeskBox exiting...");
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _displayChangeDebounceTimer?.Stop();
+
+        if (_gameModeMonitor != null)
+        {
+            _gameModeMonitor.HibernationChanged -= OnGameModeHibernationChanged;
+            _gameModeMonitor.Dispose();
+            _gameModeMonitor = null;
+        }
 
         if (_hotkeySource != null)
         {

@@ -12,6 +12,7 @@ public sealed class TrayMenuItem
     public bool Enabled { get; set; } = true;
     public bool Checked { get; set; }
     public Action? OnClick { get; set; }
+    public IReadOnlyList<TrayMenuItem>? SubItems { get; set; }
 
     public static TrayMenuItem Separator() => new() { IsSeparator = true };
 }
@@ -41,6 +42,7 @@ public sealed class TrayIconService : IDisposable
     private const uint MF_STRING = 0x00000000;
     private const uint MF_GRAYED = 0x00000001;
     private const uint MF_CHECKED = 0x00000008;
+    private const uint MF_POPUP = 0x00000010;
     private const uint MF_SEPARATOR = 0x00000800;
 
     private const uint TPM_RIGHTBUTTON = 0x0002;
@@ -130,9 +132,6 @@ public sealed class TrayIconService : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT lpPoint);
-
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
 
     private readonly HwndSource _hwndSource;
     private readonly uint _taskbarCreatedMsg;
@@ -293,25 +292,7 @@ public sealed class TrayIconService : IDisposable
         {
             var commandMap = new Dictionary<uint, Action>();
             uint nextId = 1000;
-
-            foreach (var item in items)
-            {
-                if (item.IsSeparator)
-                {
-                    AppendMenuW(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
-                    continue;
-                }
-
-                uint flags = MF_STRING;
-                if (!item.Enabled) flags |= MF_GRAYED;
-                if (item.Checked) flags |= MF_CHECKED;
-
-                uint cmdId = nextId++;
-                if (item.OnClick != null)
-                    commandMap[cmdId] = item.OnClick;
-
-                AppendMenuW(hMenu, flags, new UIntPtr(cmdId), item.Text);
-            }
+            PopulateMenu(hMenu, items, commandMap, ref nextId);
 
             SetForegroundWindow(_hwndSource.Handle);
             if (!GetCursorPos(out var pt))
@@ -338,7 +319,62 @@ public sealed class TrayIconService : IDisposable
         }
         finally
         {
+            // DestroyMenu recursively destroys all attached MF_POPUP submenus.
             DestroyMenu(hMenu);
+        }
+    }
+
+    private static void PopulateMenu(
+        IntPtr hMenu,
+        IReadOnlyList<TrayMenuItem> items,
+        Dictionary<uint, Action> commandMap,
+        ref uint nextId)
+    {
+        foreach (var item in items)
+        {
+            if (item.IsSeparator)
+            {
+                AppendMenuW(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
+                continue;
+            }
+
+            if (item.SubItems is { Count: > 0 })
+            {
+                IntPtr hSub = CreatePopupMenu();
+                if (hSub == IntPtr.Zero)
+                {
+                    LogService.Warn($"CreatePopupMenu (submenu) failed, Win32Error={Marshal.GetLastWin32Error()}");
+                    continue;
+                }
+
+                bool attached = false;
+                try
+                {
+                    PopulateMenu(hSub, item.SubItems, commandMap, ref nextId);
+                    uint popupFlags = MF_POPUP;
+                    if (!item.Enabled) popupFlags |= MF_GRAYED;
+
+                    attached = AppendMenuW(hMenu, popupFlags, unchecked((UIntPtr)(ulong)hSub.ToInt64()), item.Text);
+                    if (!attached)
+                        LogService.Warn($"AppendMenuW (submenu '{item.Text}') failed, Win32Error={Marshal.GetLastWin32Error()}");
+                }
+                finally
+                {
+                    if (!attached)
+                        DestroyMenu(hSub);
+                }
+                continue;
+            }
+
+            uint flags = MF_STRING;
+            if (!item.Enabled) flags |= MF_GRAYED;
+            if (item.Checked) flags |= MF_CHECKED;
+
+            uint cmdId = nextId++;
+            if (item.OnClick != null)
+                commandMap[cmdId] = item.OnClick;
+
+            AppendMenuW(hMenu, flags, new UIntPtr(cmdId), item.Text);
         }
     }
 

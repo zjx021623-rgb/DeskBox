@@ -14,7 +14,8 @@ namespace DeskBox.Services;
 
 public static class IconHelper
 {
-    private const int MaxCacheEntries = 512;
+    private const int MaxCacheEntries = 256;
+    private const string DefaultDirectoryCacheKey = "dir:default";
 
     private const uint SHGFI_ICON = 0x000000100;
     private const uint SHGFI_LARGEICON = 0x000000000;
@@ -120,6 +121,22 @@ public static class IconHelper
         IconCache.Clear();
     }
 
+    public static void TrimForHibernation()
+    {
+        foreach (var key in IconCache.Keys)
+        {
+            if (key.Equals(DefaultDirectoryCacheKey, StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("ext:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            IconCache.TryRemove(key, out _);
+        }
+
+        if (IconCache.Count > 64)
+            IconCache.Clear();
+    }
+
     public static void Invalidate(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -140,9 +157,18 @@ public static class IconHelper
     public static ImageSource? GetIcon(string path, bool isDirectory, long lastWriteTicks = 0)
     {
         string cacheKey;
+        bool useDefaultDirectoryIcon = false;
         if (isDirectory)
         {
-            cacheKey = $"dir:{path}|{lastWriteTicks}";
+            if (HasCustomFolderIcon(path))
+            {
+                cacheKey = $"dir:{path}|{lastWriteTicks}";
+            }
+            else
+            {
+                cacheKey = DefaultDirectoryCacheKey;
+                useDefaultDirectoryIcon = true;
+            }
         }
         else
         {
@@ -155,7 +181,7 @@ public static class IconHelper
         if (IconCache.TryGetValue(cacheKey, out var cached))
             return cached;
 
-        var extracted = RunOnSta(() => ExtractIcon(path, isDirectory));
+        var extracted = RunOnSta(() => ExtractIcon(path, isDirectory, useDefaultDirectoryIcon));
         if (extracted == null)
             return null; // Never cache null results
 
@@ -166,7 +192,19 @@ public static class IconHelper
         return extracted;
     }
 
-    private static ImageSource? ExtractIcon(string path, bool isDirectory)
+    private static bool HasCustomFolderIcon(string dirPath)
+    {
+        try
+        {
+            return File.Exists(Path.Combine(dirPath, "desktop.ini"));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static ImageSource? ExtractIcon(string path, bool isDirectory, bool useDefaultDirectoryIcon = false)
     {
         try
         {
@@ -181,15 +219,28 @@ public static class IconHelper
             uint flags = SHGFI_ICON | SHGFI_LARGEICON;
             uint attrs = isDirectory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 
-            IntPtr result = SHGetFileInfo(path, attrs, ref shinfo, (uint)Marshal.SizeOf(shinfo), flags);
-            if (result == IntPtr.Zero || shinfo.hIcon == IntPtr.Zero)
+            IntPtr result;
+            if (useDefaultDirectoryIcon)
             {
                 result = SHGetFileInfo(
-                    path,
-                    attrs,
+                    "folder",
+                    FILE_ATTRIBUTE_DIRECTORY,
                     ref shinfo,
                     (uint)Marshal.SizeOf(shinfo),
                     flags | SHGFI_USEFILEATTRIBUTES);
+            }
+            else
+            {
+                result = SHGetFileInfo(path, attrs, ref shinfo, (uint)Marshal.SizeOf(shinfo), flags);
+                if (result == IntPtr.Zero || shinfo.hIcon == IntPtr.Zero)
+                {
+                    result = SHGetFileInfo(
+                        path,
+                        attrs,
+                        ref shinfo,
+                        (uint)Marshal.SizeOf(shinfo),
+                        flags | SHGFI_USEFILEATTRIBUTES);
+                }
             }
 
             if (result == IntPtr.Zero || shinfo.hIcon == IntPtr.Zero)

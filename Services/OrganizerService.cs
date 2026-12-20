@@ -16,10 +16,17 @@ public class OrganizerService : IDisposable
         ".tmp", ".crdownload", ".part", ".download", ".opdownload"
     };
 
+    private static readonly HashSet<string> AutoOrganizeDedupExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".lnk", ".url", ".exe"
+    };
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true
     };
+
+    private static readonly int[] RetryDelaysMs = { 1500, 3000, 6000 };
 
     private readonly ConfigService _configService;
     private readonly AppConfig _config;
@@ -28,11 +35,16 @@ public class OrganizerService : IDisposable
     private readonly List<FileSystemWatcher> _desktopWatchers = new();
     private readonly List<FileSystemWatcher> _categoryWatchers = new();
     private readonly System.Threading.Timer _desktopDebounceTimer;
+    private readonly System.Threading.Timer _desktopRetryTimer;
     private readonly System.Threading.Timer _categoryDebounceTimer;
     private readonly object _timerLock = new();
     private readonly object _organizeLock = new();
+    private int _desktopRetryAttempt;
     private volatile bool _disposed;
     private volatile bool _suppressCategoryWatcher;
+    private volatile bool _isHibernating;
+    private volatile bool _desktopDirtyWhileHibernating;
+    private volatile bool _categoryDirtyWhileHibernating;
 
     public event Action? CategoriesUpdated;
 
@@ -46,16 +58,68 @@ public class OrganizerService : IDisposable
         _desktopDebounceTimer = new System.Threading.Timer(_ =>
         {
             if (_disposed || !_config.AutoWatch) return;
+            if (_isHibernating)
+            {
+                _desktopDirtyWhileHibernating = true;
+                return;
+            }
+            OrganizeDesktopNow();
+        }, null, Timeout.Infinite, Timeout.Infinite);
+
+        _desktopRetryTimer = new System.Threading.Timer(_ =>
+        {
+            if (_disposed || !_config.AutoWatch) return;
+            if (_isHibernating)
+            {
+                _desktopDirtyWhileHibernating = true;
+                return;
+            }
             OrganizeDesktopNow();
         }, null, Timeout.Infinite, Timeout.Infinite);
 
         _categoryDebounceTimer = new System.Threading.Timer(_ =>
         {
             if (_disposed) return;
+            if (_isHibernating)
+            {
+                _categoryDirtyWhileHibernating = true;
+                return;
+            }
             CategoriesUpdated?.Invoke();
         }, null, Timeout.Infinite, Timeout.Infinite);
 
         EnsureCategoryFolders();
+    }
+
+    public void SetHibernating(bool hibernating)
+    {
+        if (_disposed) return;
+
+        if (hibernating)
+        {
+            _isHibernating = true;
+            lock (_timerLock)
+            {
+                if (!_disposed)
+                {
+                    _desktopDebounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                    _desktopRetryTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                    _categoryDebounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                }
+            }
+            return;
+        }
+
+        _isHibernating = false;
+        bool desktopDirty = _desktopDirtyWhileHibernating;
+        bool categoryDirty = _categoryDirtyWhileHibernating;
+        _desktopDirtyWhileHibernating = false;
+        _categoryDirtyWhileHibernating = false;
+
+        if (desktopDirty && _config.AutoWatch)
+            ScheduleDesktopOrganize();
+        if (categoryDirty)
+            ScheduleCategoryRefresh();
     }
 
     public void EnsureCategoryFolders()
@@ -205,9 +269,10 @@ public class OrganizerService : IDisposable
             var watcher = new FileSystemWatcher(path)
             {
                 IncludeSubdirectories = false,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite
             };
             watcher.Created += (_, _) => ScheduleDesktopOrganize();
+            watcher.Changed += (_, _) => ScheduleDesktopOrganize();
             watcher.Renamed += (_, _) => ScheduleDesktopOrganize();
             watcher.Error += (_, _) => ScheduleDesktopOrganize();
             watcher.EnableRaisingEvents = true;
@@ -224,6 +289,8 @@ public class OrganizerService : IDisposable
         lock (_timerLock)
         {
             _desktopDebounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            _desktopRetryTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            _desktopRetryAttempt = 0;
             _categoryDebounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
         }
 
@@ -239,16 +306,58 @@ public class OrganizerService : IDisposable
     private void ScheduleDesktopOrganize()
     {
         if (_disposed || !_config.AutoWatch) return;
+        if (_isHibernating)
+        {
+            _desktopDirtyWhileHibernating = true;
+            return;
+        }
         lock (_timerLock)
         {
             if (!_disposed)
+            {
+                _desktopRetryAttempt = 0;
+                _desktopRetryTimer.Change(Timeout.Infinite, Timeout.Infinite);
                 _desktopDebounceTimer.Change(900, Timeout.Infinite);
+            }
+        }
+    }
+
+    private void ScheduleDesktopRetry()
+    {
+        if (_disposed || !_config.AutoWatch) return;
+        if (_isHibernating)
+        {
+            _desktopDirtyWhileHibernating = true;
+            return;
+        }
+        lock (_timerLock)
+        {
+            if (_disposed || _desktopRetryAttempt >= RetryDelaysMs.Length)
+                return;
+
+            int delay = RetryDelaysMs[_desktopRetryAttempt++];
+            _desktopRetryTimer.Change(delay, Timeout.Infinite);
+        }
+    }
+
+    private void ResetDesktopRetry()
+    {
+        lock (_timerLock)
+        {
+            _desktopRetryAttempt = 0;
+            if (!_disposed)
+                _desktopRetryTimer.Change(Timeout.Infinite, Timeout.Infinite);
         }
     }
 
     private void ScheduleCategoryRefresh()
     {
         if (_disposed || _suppressCategoryWatcher) return;
+        if (_isHibernating)
+        {
+            _categoryDirtyWhileHibernating = true;
+            return;
+        }
         lock (_timerLock)
         {
             if (!_disposed)
@@ -265,12 +374,14 @@ public class OrganizerService : IDisposable
             var batchId = Guid.NewGuid();
             var records = new List<MoveRecord>();
 
+            bool hasRetryableSkipped = false;
+            int cleanedDuplicates = 0;
             _suppressCategoryWatcher = true;
             try
             {
-                OrganizeSourceDirectory(_desktopPath, batchId, records);
+                hasRetryableSkipped |= OrganizeSourceDirectory(_desktopPath, batchId, records, ref cleanedDuplicates);
                 if (!string.Equals(_publicDesktopPath, _desktopPath, StringComparison.OrdinalIgnoreCase))
-                    OrganizeSourceDirectory(_publicDesktopPath, batchId, records);
+                    hasRetryableSkipped |= OrganizeSourceDirectory(_publicDesktopPath, batchId, records, ref cleanedDuplicates);
             }
             finally
             {
@@ -283,16 +394,26 @@ public class OrganizerService : IDisposable
                 DesktopIconService.RefreshDesktopShell();
                 CategoriesUpdated?.Invoke();
             }
+            else if (cleanedDuplicates > 0)
+            {
+                DesktopIconService.RefreshDesktopShell();
+            }
+
+            if (hasRetryableSkipped)
+                ScheduleDesktopRetry();
+            else
+                ResetDesktopRetry();
 
             return records.Count;
         }
     }
 
-    private void OrganizeSourceDirectory(string sourceDir, Guid batchId, List<MoveRecord> records)
+    private bool OrganizeSourceDirectory(string sourceDir, Guid batchId, List<MoveRecord> records, ref int cleanedDuplicates)
     {
         if (!Directory.Exists(sourceDir))
-            return;
+            return false;
 
+        bool hasRetryableSkipped = false;
         try
         {
             foreach (var file in Directory.GetFiles(sourceDir))
@@ -305,15 +426,30 @@ public class OrganizerService : IDisposable
                     continue;
 
                 if (!IsFileReadyForOrganize(file))
+                {
+                    hasRetryableSkipped = true;
                     continue;
+                }
 
                 var targetCat = MatchCategory(file);
                 if (targetCat == null)
                     continue;
 
-                var movedPath = SafeMoveFile(file, GetCategoryFolder(targetCat));
+                long fileSize = TryGetFileLength(file);
+                LogService.Info($"Auto-organizing file: '{file}' ({fileSize} bytes) -> '{targetCat.Name}'");
+
+                var movedPath = SafeMoveFile(
+                    file,
+                    GetCategoryFolder(targetCat),
+                    out bool isRetryable,
+                    out bool skippedDuplicate,
+                    deduplicateAutoOrganize: true);
                 if (movedPath != null)
                     records.Add(CreateRecord(batchId, file, movedPath));
+                else if (skippedDuplicate)
+                    cleanedDuplicates++;
+                else if (isRetryable)
+                    hasRetryableSkipped = true;
             }
 
             if (_config.MoveFolders)
@@ -331,9 +467,11 @@ public class OrganizerService : IDisposable
                         if (string.Equals(dir.TrimEnd('\\'), _config.RootFolder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                             continue;
 
-                        var movedPath = SafeMoveDirectory(dir, destDir);
+                        var movedPath = SafeMoveDirectory(dir, destDir, out bool isRetryable);
                         if (movedPath != null)
                             records.Add(CreateRecord(batchId, dir, movedPath));
+                        else if (isRetryable)
+                            hasRetryableSkipped = true;
                     }
                 }
             }
@@ -342,6 +480,8 @@ public class OrganizerService : IDisposable
         {
             LogService.Warn($"OrganizeSourceDirectory failed for '{sourceDir}'", ex);
         }
+
+        return hasRetryableSkipped;
     }
 
     public int MovePathsToCategory(IEnumerable<string> paths, CategoryConfig targetCategory)
@@ -635,33 +775,7 @@ public class OrganizerService : IDisposable
         }
     }
 
-    public int CountOrganizedItems()
-    {
-        int count = 0;
-        foreach (var cat in _config.Categories)
-        {
-            var folder = GetCategoryFolder(cat);
-            if (!Directory.Exists(folder))
-                continue;
-
-            try
-            {
-                var dirInfo = new DirectoryInfo(folder);
-                foreach (var entry in dirInfo.EnumerateFileSystemInfos())
-                {
-                    if ((entry.Attributes & FileAttributes.Hidden) != 0 ||
-                        (entry.Attributes & FileAttributes.System) != 0)
-                        continue;
-                    count++;
-                }
-            }
-            catch (Exception ex)
-            {
-                LogService.Warn($"CountOrganizedItems failed for '{folder}'", ex);
-            }
-        }
-        return count;
-    }
+    public int CountOrganizedItems() => _config.Categories.Sum(CountItemsForCategory);
 
     public int RestoreAllToDesktop(out int skippedCount)
     {
@@ -800,7 +914,7 @@ public class OrganizerService : IDisposable
             if (!info.Exists || info.Length == 0)
                 return false;
 
-            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
             return true;
         }
         catch
@@ -881,45 +995,6 @@ public class OrganizerService : IDisposable
                ?? _config.Categories.LastOrDefault();
     }
 
-    public int ReclassifyAppsToGames()
-    {
-        lock (_organizeLock)
-        {
-            var appsCat = _config.Categories.FirstOrDefault(c => c.Id == "apps");
-            var gamesCat = _config.Categories.FirstOrDefault(c => c.Id == "games");
-            if (appsCat == null || gamesCat == null) return 0;
-
-            var appsDir = GetCategoryFolder(appsCat);
-            var gamesDir = GetCategoryFolder(gamesCat);
-            if (!Directory.Exists(appsDir)) return 0;
-            Directory.CreateDirectory(gamesDir);
-
-            int movedCount = 0;
-            _suppressCategoryWatcher = true;
-            try
-            {
-                foreach (var file in Directory.GetFiles(appsDir))
-                {
-                    var matched = MatchCategory(file);
-                    if (matched?.Id == "games")
-                    {
-                        if (SafeMoveFile(file, gamesDir) != null)
-                            movedCount++;
-                    }
-                }
-            }
-            finally
-            {
-                _suppressCategoryWatcher = false;
-            }
-
-            if (movedCount > 0)
-                CategoriesUpdated?.Invoke();
-
-            return movedCount;
-        }
-    }
-
     private static bool IsGameUrlProtocol(string url) =>
         url.StartsWith("steam://", StringComparison.OrdinalIgnoreCase) ||
         url.StartsWith("com.epicgames.launcher://", StringComparison.OrdinalIgnoreCase) ||
@@ -953,11 +1028,37 @@ public class OrganizerService : IDisposable
     };
 
     private static string? SafeMoveFile(string sourceFile, string targetDirectory, string? targetFileName = null)
+        => SafeMoveFile(sourceFile, targetDirectory, out _, out _, targetFileName, deduplicateAutoOrganize: false);
+
+    private static string? SafeMoveFile(
+        string sourceFile,
+        string targetDirectory,
+        out bool isRetryable,
+        out bool skippedDuplicate,
+        string? targetFileName = null,
+        bool deduplicateAutoOrganize = false)
     {
+        isRetryable = false;
+        skippedDuplicate = false;
+        string? targetPath = null;
+        bool copiedAcrossVolume = false;
         try
         {
             var fileName = targetFileName ?? Path.GetFileName(sourceFile);
-            var targetPath = GetUniqueEntryPath(Path.Combine(targetDirectory, fileName), isDirectory: false);
+            var desiredPath = Path.Combine(targetDirectory, fileName);
+
+            if (deduplicateAutoOrganize &&
+                AutoOrganizeDedupExtensions.Contains(Path.GetExtension(fileName)) &&
+                File.Exists(desiredPath) &&
+                AreFilesEquivalentForDedup(sourceFile, desiredPath))
+            {
+                File.Delete(sourceFile);
+                skippedDuplicate = true;
+                LogService.Info($"Auto-organize skipped duplicate and cleaned source: '{sourceFile}' (matched '{desiredPath}')");
+                return null;
+            }
+
+            targetPath = GetUniqueEntryPath(desiredPath, isDirectory: false);
             var srcRoot = Path.GetPathRoot(sourceFile);
             var dstRoot = Path.GetPathRoot(targetPath);
 
@@ -970,6 +1071,7 @@ public class OrganizerService : IDisposable
                 DateTime ctime = File.GetCreationTimeUtc(sourceFile);
                 DateTime mtime = File.GetLastWriteTimeUtc(sourceFile);
                 File.Copy(sourceFile, targetPath, overwrite: false);
+                copiedAcrossVolume = true;
                 try
                 {
                     File.SetCreationTimeUtc(targetPath, ctime);
@@ -986,13 +1088,109 @@ public class OrganizerService : IDisposable
         }
         catch (Exception ex)
         {
-            LogService.Warn($"SafeMoveFile failed: '{sourceFile}' -> '{targetDirectory}'", ex);
+            isRetryable = ex is IOException;
+            bool rolledBack = false;
+            if (copiedAcrossVolume && targetPath != null && File.Exists(targetPath) && File.Exists(sourceFile))
+            {
+                rolledBack = TryDeleteFileForce(targetPath);
+            }
+
+            LogService.Warn(
+                $"SafeMoveFile failed (rolledBack={rolledBack}): '{sourceFile}' -> '{targetPath ?? targetDirectory}'",
+                ex);
             return null;
         }
     }
 
-    private static string? SafeMoveDirectory(string sourceDir, string targetDirectory, string? targetDirName = null)
+    private static long TryGetFileLength(string filePath)
     {
+        try
+        {
+            return new FileInfo(filePath).Length;
+        }
+        catch
+        {
+            return -1;
+        }
+    }
+
+    private static bool AreFilesEquivalentForDedup(string sourceFile, string existingFile)
+    {
+        try
+        {
+            var srcInfo = new FileInfo(sourceFile);
+            var dstInfo = new FileInfo(existingFile);
+            if (!srcInfo.Exists || !dstInfo.Exists || srcInfo.Length != dstInfo.Length)
+                return false;
+
+            long length = srcInfo.Length;
+            if (length == 0)
+                return true;
+
+            const int bufferSize = 64 * 1024;
+            const long fullCompareLimit = 32L * 1024 * 1024;
+
+            using var srcStream = new FileStream(sourceFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var dstStream = new FileStream(existingFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+            byte[] srcBuf = new byte[bufferSize];
+            byte[] dstBuf = new byte[bufferSize];
+
+            if (length <= fullCompareLimit)
+            {
+                long remaining = length;
+                while (remaining > 0)
+                {
+                    int toRead = (int)Math.Min(bufferSize, remaining);
+                    int srcRead = ReadExact(srcStream, srcBuf, toRead);
+                    int dstRead = ReadExact(dstStream, dstBuf, toRead);
+                    if (srcRead != dstRead || !srcBuf.AsSpan(0, srcRead).SequenceEqual(dstBuf.AsSpan(0, dstRead)))
+                        return false;
+                    remaining -= srcRead;
+                    if (srcRead == 0)
+                        break;
+                }
+                return remaining == 0;
+            }
+
+            // For large executables (>32 MB): compare head 64KB + tail 64KB in addition to exact size.
+            int headReadSrc = ReadExact(srcStream, srcBuf, bufferSize);
+            int headReadDst = ReadExact(dstStream, dstBuf, bufferSize);
+            if (headReadSrc != headReadDst || !srcBuf.AsSpan(0, headReadSrc).SequenceEqual(dstBuf.AsSpan(0, headReadDst)))
+                return false;
+
+            srcStream.Seek(-bufferSize, SeekOrigin.End);
+            dstStream.Seek(-bufferSize, SeekOrigin.End);
+            int tailReadSrc = ReadExact(srcStream, srcBuf, bufferSize);
+            int tailReadDst = ReadExact(dstStream, dstBuf, bufferSize);
+            return tailReadSrc == tailReadDst && srcBuf.AsSpan(0, tailReadSrc).SequenceEqual(dstBuf.AsSpan(0, tailReadDst));
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"AreFilesEquivalentForDedup failed for '{sourceFile}' vs '{existingFile}'", ex);
+            return false;
+        }
+    }
+
+    private static int ReadExact(Stream stream, byte[] buffer, int count)
+    {
+        int total = 0;
+        while (total < count)
+        {
+            int read = stream.Read(buffer, total, count - total);
+            if (read <= 0)
+                break;
+            total += read;
+        }
+        return total;
+    }
+
+    private static string? SafeMoveDirectory(string sourceDir, string targetDirectory, string? targetDirName = null)
+        => SafeMoveDirectory(sourceDir, targetDirectory, out _, targetDirName);
+
+    private static string? SafeMoveDirectory(string sourceDir, string targetDirectory, out bool isRetryable, string? targetDirName = null)
+    {
+        isRetryable = false;
         string? targetPath = null;
         bool copiedAcrossVolume = false;
         try
@@ -1017,12 +1215,61 @@ public class OrganizerService : IDisposable
         }
         catch (Exception ex)
         {
-            LogService.Warn($"SafeMoveDirectory failed: '{sourceDir}' -> '{targetDirectory}'", ex);
+            isRetryable = ex is IOException;
+            bool rolledBack = false;
             if (copiedAcrossVolume && targetPath != null && Directory.Exists(targetPath) && Directory.Exists(sourceDir))
             {
-                try { Directory.Delete(targetPath, recursive: true); } catch { }
+                rolledBack = TryDeleteDirectoryForce(targetPath);
             }
+
+            LogService.Warn(
+                $"SafeMoveDirectory failed (rolledBack={rolledBack}): '{sourceDir}' -> '{targetPath ?? targetDirectory}'",
+                ex);
             return null;
+        }
+    }
+
+    private static bool TryDeleteFileForce(string path)
+    {
+        try
+        {
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReadOnly) != 0)
+                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+            File.Delete(path);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Rollback delete file failed: '{path}'", ex);
+            return false;
+        }
+    }
+
+    private static bool TryDeleteDirectoryForce(string path)
+    {
+        try
+        {
+            foreach (var entry in Directory.EnumerateFileSystemEntries(path, "*", System.IO.SearchOption.AllDirectories))
+            {
+                try
+                {
+                    var attrs = File.GetAttributes(entry);
+                    if ((attrs & FileAttributes.ReadOnly) != 0)
+                        File.SetAttributes(entry, attrs & ~FileAttributes.ReadOnly);
+                }
+                catch
+                {
+                    // Best effort attribute cleanup before rollback deletion
+                }
+            }
+            Directory.Delete(path, recursive: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Rollback delete directory failed: '{path}'", ex);
+            return false;
         }
     }
 
@@ -1112,6 +1359,7 @@ public class OrganizerService : IDisposable
         _disposed = true;
         StopWatching();
         _desktopDebounceTimer.Dispose();
+        _desktopRetryTimer.Dispose();
         _categoryDebounceTimer.Dispose();
     }
 }
